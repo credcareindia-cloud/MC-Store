@@ -11,7 +11,7 @@ import { useAuth } from "@/lib/contexts/auth-context"
 import { Button } from "@/components/ui/button"
 import { useLoginModal } from '@/lib/stores/useLoginModal'
 import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, ShoppingCart, Heart, Share2, AlertCircle, Plus, Minus, Truck, Shield, Zap, ChevronLeft, ChevronRight, Sparkles, Verified, Check, Package, Info, Star, MessageCircle, Play } from "lucide-react"
+import { ArrowLeft, ShoppingCart, Heart, Share2, AlertCircle, Plus, Minus, Truck, Shield, ChevronLeft, ChevronRight, Sparkles, Verified, Check, Package, Info, Star, MessageCircle, Play } from "lucide-react"
 import Image from "next/image"
 import Navbar from "@/components/ui/navbar"
 import Footer from "@/components/ui/footer"
@@ -1019,52 +1019,6 @@ export default function ProductPage() {
         currentProductId={product.id}
         categoryId={product.category_id}
       />
-
-      {/* Mobile sticky bottom bar */}
-      {product && (
-        <div className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-2 right-2 z-[101] rounded-xl bg-white border border-mc-line p-2 lg:hidden shadow-[0_-10px_30px_-12px_rgba(0,0,0,.2)] animate-in slide-in-from-bottom-full [animation-duration:260ms] motion-reduce:animate-none">
-          {stockQty <= 0 || !product.is_available ? (
-            <Button
-              onClick={(e) => handleWhatsAppProductRequest(e, {
-                productName: product.name,
-                productId: product.id,
-                sku: product.sku,
-                brand: product.brand,
-                priceText: selectedVariant
-                  ? selectedCurrency === 'AED' && selectedVariant.price_aed
-                    ? `AED ${selectedVariant.price_aed}`
-                    : `₹ ${selectedVariant.price_inr || product.price}`
-                  : `₹ ${product.price}`,
-                productUrl: typeof window !== 'undefined' ? window.location.href : undefined
-              })}
-              className="w-full h-12 whitespace-normal leading-tight px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[13px] font-black uppercase tracking-wide flex items-center justify-center gap-2 active:scale-[0.98]"
-            >
-              <MessageCircle className="w-4 h-4 fill-white" />
-              Request Product via WhatsApp
-            </Button>
-          ) : (
-            <div className="flex gap-3">
-              <Button
-                onClick={handleAddToCart}
-                variant="outline"
-                className="flex-1 h-12 rounded-lg border-0 bg-mc-black hover:bg-zinc-800 text-white text-[13px] font-black uppercase tracking-wide active:scale-[0.97]"
-                disabled={!currencyAvailable || !selectedVariant}
-              >
-                <ShoppingCart className="w-4 h-4 mr-2" />
-                Cart
-              </Button>
-              <Button
-                onClick={handleBuyNow}
-                className="flex-[1.3] h-12 bg-mc-red hover:bg-mc-red-dark text-white rounded-lg text-[13px] font-black uppercase tracking-wide active:scale-[0.97]"
-                disabled={!currencyAvailable || !selectedVariant}
-              >
-                <Zap className="w-4 h-4 mr-2" />
-                Buy Now
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
 
       <Footer />
     </div>
