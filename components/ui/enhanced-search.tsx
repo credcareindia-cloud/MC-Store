@@ -283,7 +283,7 @@ export default function EnhancedSearch({
               }
             }}
             onBlur={() => setIsFocused(false)}
-            className="relative h-12 w-full rounded-full border border-white/10 bg-white py-0 pl-12 pr-16 text-base leading-none shadow-[0_4px_24px_rgba(0,0,0,0.18)] transition-all duration-300 placeholder:text-gray-400 focus:border-red-200 focus:shadow-[0_6px_28px_rgba(220,38,38,0.18)] focus:outline-none focus:ring-2 focus:ring-red-500/25"
+            className="relative h-12 w-full rounded-full border border-white/10 bg-white py-0 pl-12 pr-16 text-base leading-none text-zinc-900 shadow-[0_4px_24px_rgba(0,0,0,0.18)] transition-all duration-300 placeholder:text-gray-400 focus:border-red-200 focus:shadow-[0_6px_28px_rgba(220,38,38,0.18)] focus:outline-none focus:ring-2 focus:ring-red-500/25"
           />
 
           {useAnimatedPlaceholder && (

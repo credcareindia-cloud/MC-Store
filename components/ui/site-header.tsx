@@ -66,6 +66,9 @@ function CountBadge({ count }: { count: number }) {
 const iconBtn =
   "relative inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2 text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mc-yellow"
 
+const drawerItem =
+  "flex min-h-12 items-center justify-between border-b border-white/5 px-5 text-[15px] font-extrabold uppercase tracking-wide animate-in fade-in slide-in-from-left-3 fill-mode-both duration-300 hover:bg-white/5 motion-reduce:animate-none"
+
 export default function SiteHeader({ variant = "default" }: { variant?: "default" | "landing" }) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -74,6 +77,7 @@ export default function SiteHeader({ variant = "default" }: { variant?: "default
   const [loading, setLoading] = useState(true)
   const [scrolled, setScrolled] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [categoriesOpen, setCategoriesOpen] = useState(false)
 
   const cartCount = useSelector((s: RootState) => s.order.cart.reduce((sum, item) => sum + item.quantity, 0))
   const wishlistCount = useSelector((s: RootState) => s.wishlist.items.length)
@@ -288,27 +292,6 @@ export default function SiteHeader({ variant = "default" }: { variant?: "default
           </div>
         </nav>
 
-        {/* Mobile / tablet category chips */}
-        <div className="flex gap-2 overflow-x-auto px-3.5 pb-3 scrollbar-hide sm:px-6 lg:hidden">
-          <Link
-            href="/products"
-            className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold ${pathname === "/products" && !activeCategory ? "bg-mc-red text-white" : "bg-white/10 text-white"}`}
-          >
-            All products
-          </Link>
-          {categories.map((c) => (
-            <Link
-              key={c.id}
-              href={categoryHref(c)}
-              className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-xs font-bold ${
-                activeCategory === String(c.slug || c.id) ? "bg-mc-red text-white" : "bg-white/10 text-white"
-              }`}
-            >
-              {c.name}
-              {c.is_special && <span className="ml-1 text-mc-yellow">★</span>}
-            </Link>
-          ))}
-        </div>
       </header>
 
       {/* Mobile menu drawer (Radix dialog: focus trap, Esc to close, slide animation) */}
@@ -322,18 +305,41 @@ export default function SiteHeader({ variant = "default" }: { variant?: "default
               { name: "Home", href: "/" },
               { name: "All products", href: "/products" },
               { name: "Trending", href: "/products/trending" },
-              ...categories.map((c) => ({ name: c.name + (c.is_special ? " ★" : ""), href: categoryHref(c) })),
+            ].map((item, i) => (
+              <Link key={item.href} href={item.href} onClick={() => setMenuOpen(false)} style={{ animationDelay: `${120 + i * 40}ms` }} className={drawerItem}>
+                {item.name}
+              </Link>
+            ))}
+            <button
+              type="button"
+              onClick={() => setCategoriesOpen((o) => !o)}
+              aria-expanded={categoriesOpen}
+              style={{ animationDelay: "240ms" }}
+              className={`${drawerItem} w-full`}
+            >
+              Categories
+              <ChevronDown className={`h-5 w-5 transition-transform ${categoriesOpen ? "rotate-180" : ""}`} />
+            </button>
+            {categoriesOpen &&
+              categories.map((c) => (
+                <Link
+                  key={c.id}
+                  href={categoryHref(c)}
+                  onClick={() => setMenuOpen(false)}
+                  className="flex min-h-11 items-center border-b border-white/5 bg-white/[0.03] pl-9 pr-5 text-sm font-semibold text-zinc-300 hover:bg-white/5 hover:text-white"
+                >
+                  {c.name}
+                  {c.is_special && <span className="ml-1 text-mc-yellow">★</span>}
+                </Link>
+              ))}
+            {[
               { name: "My orders", href: "/orders" },
+              { name: `Cart${cartCount ? ` (${cartCount})` : ""}`, href: "/order" },
               { name: "Wishlist", href: "/wishlist" },
+              ...(isAuthenticated ? [{ name: "My profile", href: "/dashboard" }] : []),
               ...pageLinks,
             ].map((item, i) => (
-              <Link
-                key={item.href + i}
-                href={item.href}
-                onClick={() => setMenuOpen(false)}
-                style={{ animationDelay: `${120 + Math.min(i, 10) * 40}ms` }}
-                className="flex min-h-12 items-center justify-between border-b border-white/5 px-5 text-[15px] font-extrabold uppercase tracking-wide animate-in fade-in slide-in-from-left-3 fill-mode-both duration-300 hover:bg-white/5 motion-reduce:animate-none"
-              >
+              <Link key={item.href} href={item.href} onClick={() => setMenuOpen(false)} style={{ animationDelay: `${280 + i * 40}ms` }} className={drawerItem}>
                 {item.name}
               </Link>
             ))}

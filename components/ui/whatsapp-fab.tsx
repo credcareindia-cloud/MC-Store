@@ -10,12 +10,12 @@ export default function WhatsAppFab() {
 
   return (
     <div
-      className="pointer-events-none fixed bottom-6 right-6 z-[90] hidden items-center gap-3 lg:flex"
+      className="pointer-events-none fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-[90] flex items-center gap-3 lg:bottom-6 lg:right-6"
       aria-live="polite"
     >
       <WhatsAppPromptCard
         prompt={prompt}
-        className="pointer-events-auto"
+        className="pointer-events-auto max-lg:hidden"
         onClick={() => openWhatsAppSupport(prompt.message)}
       />
 
