@@ -6,6 +6,7 @@ import { useCurrency } from "@/lib/contexts/currency-context"
 import { Button } from "@/components/ui/button"
 import { RefreshCw, ChevronRight, PackageCheck } from "lucide-react"
 import Image from "next/image"
+import { motion } from "framer-motion"
 
 interface Variant {
   id: number
@@ -46,7 +47,7 @@ interface TrendingProductsProps {
 
 function ProductCardSkeleton() {
   return (
-    <div className="animate-pulse overflow-hidden rounded-xl border border-zinc-100 bg-white">
+    <div className="animate-pulse overflow-hidden rounded-xl border-2 border-mc-line bg-white">
       <div className="aspect-square bg-zinc-100" />
       <div className="space-y-2 p-3">
         <div className="h-3 w-3/4 rounded bg-zinc-100" />
@@ -117,39 +118,47 @@ export default function TrendingProducts({
     return { price }
   }
 
-  const renderProductCard = (product: TrendingProduct) => {
+  const renderProductCard = (product: TrendingProduct, i: number) => {
     const { price } = getPriceInfo(product)
     const stockQty = product.stock_quantity ?? product.stock ?? 0
     const mainImage = product.image || product.image_url || product.image_urls?.[0] || "/placeholder.svg"
     const categoryName = product.category || product.category_name || "Parts"
 
     return (
-      <article
+      <motion.article
         key={product.id}
         onClick={() => handleProductClick(product)}
-        className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border border-zinc-200/80 bg-white transition-all duration-200 active:scale-[0.98] md:rounded-2xl md:hover:border-zinc-300 md:hover:shadow-md"
+        onKeyDown={(e) => { if (e.key === "Enter") handleProductClick(product) }}
+        tabIndex={0}
+        role="link"
+        aria-label={product.name}
+        initial={{ opacity: 0, y: 16 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.15 }}
+        transition={{ duration: 0.42, ease: [0.2, 0.8, 0.2, 1], delay: Math.min(i, 7) * 0.05 }}
+        className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border-2 border-mc-line bg-white transition-[border-color,box-shadow,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mc-yellow active:scale-[0.985] md:hover:-translate-y-1 md:hover:border-mc-red md:hover:shadow-[0_16px_30px_-14px_rgba(229,9,20,.5)]"
       >
-        <div className="relative aspect-square overflow-hidden bg-zinc-50">
+        <div className="relative aspect-square overflow-hidden bg-mc-soft">
           <Image
             src={mainImage}
             alt={product.name}
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-            className="object-contain p-2 transition-transform duration-300 group-hover:scale-105 sm:p-3 md:p-4"
+            className="object-contain p-2 transition-transform duration-300 md:group-hover:scale-105 sm:p-3 md:p-4"
           />
         </div>
 
         <div className="flex flex-1 flex-col p-2.5 sm:p-3 md:p-4">
-          <p className="mb-1 hidden truncate text-[10px] font-medium uppercase tracking-[0.16em] text-zinc-400 sm:block">
+          <p className="mb-1 truncate text-[11px] font-extrabold uppercase tracking-[0.12em] text-mc-red">
             {categoryName}
           </p>
 
-          <h3 className="mb-1.5 line-clamp-2 text-xs font-medium leading-snug text-zinc-900 transition-colors group-hover:text-zinc-600 sm:mb-2 sm:text-sm md:mb-3 md:text-[15px]">
+          <h3 className="mb-2 line-clamp-2 text-[13px] font-bold leading-snug text-mc-black sm:text-sm md:mb-3 md:text-[15px]">
             {product.name}
           </h3>
 
           <div className="mt-auto space-y-0.5">
-            <div className="text-xs font-bold text-zinc-900 sm:text-sm md:text-base md:font-semibold">
+            <div className="inline-flex rounded-md bg-mc-yellow px-2 py-1 text-sm font-black text-mc-black md:text-base">
               {formatPriceWithSmallDecimals(
                 selectedCurrency === "AED" ? price : undefined,
                 selectedCurrency === "INR" ? price : undefined,
@@ -158,25 +167,25 @@ export default function TrendingProducts({
                 "#18181b"
               )}
             </div>
-            <p className="text-[10px] text-zinc-400 md:text-[11px]">
-              {stockQty > 0 ? "In stock" : <span className="text-rose-500">Out of stock</span>}
+            <p className="pt-1 text-[11px] font-semibold md:text-xs">
+              {stockQty > 0 ? <span className="text-green-700">● In stock</span> : <span className="text-mc-red">Out of stock</span>}
             </p>
           </div>
         </div>
-      </article>
+      </motion.article>
     )
   }
 
   return (
-    <section className="bg-white py-8 sm:py-12 lg:py-20">
+    <section className="py-8 sm:py-12 lg:py-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
         {/* Section header */}
         <div className="mb-5 flex items-start justify-between gap-4 sm:mb-8 sm:items-end">
           <div className="min-w-0">
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-red-500 sm:mb-2 sm:text-xs">
+            <p className="mb-1.5 flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-mc-red before:h-0.5 before:w-6 before:bg-mc-red sm:text-xs">
               Featured
             </p>
-            <h2 className="text-xl font-bold tracking-tight text-zinc-900 sm:text-2xl lg:text-4xl">
+            <h2 className="font-display text-2xl uppercase leading-none text-mc-black sm:text-3xl lg:text-4xl">
               {title}
             </h2>
             <p className="mt-1 hidden text-sm text-zinc-500 sm:block lg:text-base">
@@ -187,7 +196,7 @@ export default function TrendingProducts({
           <button
             type="button"
             onClick={() => router.push("/products/trending")}
-            className="flex shrink-0 items-center gap-0.5 pt-1 text-xs font-semibold text-zinc-700 transition-colors hover:text-red-600 sm:pt-0 sm:text-sm"
+            className="flex min-h-11 shrink-0 items-center gap-0.5 text-[13px] font-extrabold uppercase tracking-wide text-mc-red transition-transform hover:translate-x-0.5 sm:text-sm"
           >
             View all
             <ChevronRight className="h-4 w-4" />
@@ -231,7 +240,7 @@ export default function TrendingProducts({
         {/* Products */}
         {!loading && !error && products.length > 0 && (
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 md:gap-5 lg:grid-cols-4 lg:gap-6">
-            {products.map((product) => renderProductCard(product))}
+            {products.map((product, i) => renderProductCard(product, i))}
           </div>
         )}
       </div>

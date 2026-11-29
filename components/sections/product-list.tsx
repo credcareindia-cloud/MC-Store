@@ -19,6 +19,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/lib/contexts/auth-context"
 import { addToWishlistAPI, removeFromWishlistAPI } from '@/lib/store/slices/wishlistSlice'
 import SearchFilters from "@/components/ui/search-filters"
+import toast from "react-hot-toast"
 import { handleWhatsAppProductRequest } from "@/lib/whatsapp-request"
 
 interface ProductListProps {
@@ -85,8 +86,6 @@ export default function ProductList({ showSpinner = false, onCloseSpinner, showT
   const [itemsPerPage] = useState(12)
   
   // Animation states
-  const [showBlur, setShowBlur] = useState(false)
-  const [animationType, setAnimationType] = useState<'cart' | 'wishlist' | null>(null)
 
   const dispatch = useDispatch<AppDispatch>()
   const { items, categories, selectedCategory, loading } = useSelector((state: RootState) => state.products)
@@ -111,14 +110,8 @@ export default function ProductList({ showSpinner = false, onCloseSpinner, showT
 
   // Trigger blur animation
   const triggerBlurAnimation = (type: 'cart' | 'wishlist') => {
-    setAnimationType(type)
-    setShowBlur(true)
-    
-    // Hide animation after 2 seconds
-    setTimeout(() => {
-      setShowBlur(false)
-      setAnimationType(null)
-    }, 2000)
+    // Non-blocking feedback (replaces the 2 s full-screen blur): toast + header badge bump.
+    if (type === 'cart') toast.success('Added to cart')
   }
 
   const handleToggleWishlist = async (product: any) => {
@@ -477,14 +470,14 @@ export default function ProductList({ showSpinner = false, onCloseSpinner, showT
           onClick={() => onSelect(null)}
           className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
             selectedCategory === null
-              ? "bg-red-50 font-bold text-red-600"
-              : "text-gray-700 hover:bg-gray-100 hover:text-red-600"
+              ? "bg-red-50 font-bold text-red-700"
+              : "text-gray-700 hover:bg-gray-100 hover:text-red-700"
           }`}
         >
           <span className="flex items-center gap-1.5">
             <span className="font-bold text-red-500">&raquo;</span> All Products
           </span>
-          <span className="text-xs font-normal text-gray-400">({items.length})</span>
+          <span className="text-xs font-normal text-zinc-600">({items.length})</span>
         </button>
         {filteredCategories.length === 0 ? (
           <p className="px-2.5 py-3 text-center text-xs text-gray-500">
@@ -508,7 +501,7 @@ export default function ProductList({ showSpinner = false, onCloseSpinner, showT
                 <span className="flex items-center gap-1.5 truncate">
                   <span className="font-bold text-red-500">&raquo;</span> {cat.name}
                 </span>
-                <span className="shrink-0 text-xs font-normal text-gray-400">({count})</span>
+                <span className="shrink-0 text-xs font-normal text-zinc-500">({count})</span>
               </button>
             )
           })
@@ -704,40 +697,8 @@ export default function ProductList({ showSpinner = false, onCloseSpinner, showT
         products={sortedBaseItems}
       />
 
-      {/* Blur Overlay with Animation */}
-      {showBlur && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          {/* Backdrop blur */}
-          <div className="absolute inset-0 bg-black/20 backdrop-blur-sm animate-in fade-in duration-300" />
-          
-          {/* Animated Icon */}
-          <div className="relative z-10">
-            {animationType === 'wishlist' && (
-              <div className="animate-in zoom-in duration-500 animate-out zoom-out fade-out delay-1000 duration-1000">
-                <div className="bg-zinc-900 rounded-full p-8 shadow-lg">
-                  <Heart 
-                    className="w-16 h-16 text-white fill-white" 
-                  />
-                </div>
-              </div>
-            )}
-            
-            {animationType === 'cart' && (
-              <div className="animate-in zoom-in duration-500 animate-out zoom-out fade-out delay-1000 duration-1000">
-                <div className="bg-zinc-900 rounded-full p-8 shadow-lg">
-                  <ShoppingCart 
-                    className="w-16 h-16 text-white" 
-                  />
-                </div>
-                {/* Floating effect */}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
       <div
-        className={`transition-all duration-300 ${categoryTransition ? "opacity-50 scale-95" : "opacity-100 scale-100"} ${showBlur ? "blur-sm" : ""}`}
+        className={`transition-all duration-300 ${categoryTransition ? "opacity-50 scale-95" : "opacity-100 scale-100"}`}
       >
         {/* Desktop Controls */}
         <div className="hidden lg:block px-6 mt-6">
@@ -1098,17 +1059,17 @@ export default function ProductList({ showSpinner = false, onCloseSpinner, showT
                     return (
                       <div
                         key={item.id}
-                        className="bg-white rounded-xl border border-gray-200 shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden group flex flex-col cursor-pointer"
+                        className="bg-white rounded-xl border-2 border-mc-line overflow-hidden group flex flex-col cursor-pointer transition-[border-color,box-shadow,transform] duration-200 active:scale-[0.985] md:hover:-translate-y-1 md:hover:border-mc-red md:hover:shadow-[0_16px_30px_-14px_rgba(229,9,20,.5)]"
                         onClick={() => router.push(`/product/${item.id}`)}
                       >
                         {/* Image Container (Responsive Height for 2-column mobile grid) */}
-                        <div className="relative bg-stone-100 p-3 sm:p-6 flex items-center justify-center h-36 sm:h-52 group-hover:bg-stone-200/60 transition-colors">
+                        <div className="relative bg-mc-soft p-3 sm:p-6 flex items-center justify-center h-36 sm:h-52 overflow-hidden">
                           <Image
                             src={currentVariant?.image_url || item.image_urls?.[0] || item.image_url || "/placeholder.svg"}
                             alt={item.name}
                             width={200}
                             height={200}
-                            className="object-contain h-28 sm:h-44 w-full group-hover:scale-105 transition-transform duration-300"
+                            className="object-contain h-28 sm:h-44 w-full md:group-hover:scale-105 transition-transform duration-300"
                           />
 
                           {/* Wishlist Button */}
@@ -1117,21 +1078,23 @@ export default function ProductList({ showSpinner = false, onCloseSpinner, showT
                               e.stopPropagation()
                               handleToggleWishlist(item)
                             }}
-                            className={`absolute top-2 right-2 sm:top-3 sm:right-3 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shadow-md transition-colors ${
-                              isInWishlist(item.id) ? "bg-red-50 text-red-600" : "bg-white text-gray-400 hover:text-red-600"
+                            aria-label={isInWishlist(item.id) ? `Remove ${item.name} from wishlist` : `Add ${item.name} to wishlist`}
+                            aria-pressed={isInWishlist(item.id)}
+                            className={`absolute top-1 right-1 sm:top-2 sm:right-2 w-11 h-11 rounded-full flex items-center justify-center transition-transform active:scale-90 ${
+                              isInWishlist(item.id) ? "text-mc-red" : "text-zinc-600 hover:text-mc-red"
                             }`}
                           >
-                            <Heart className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isInWishlist(item.id) ? "fill-current" : ""}`} />
+                            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-md"><Heart className={`w-4 h-4 ${isInWishlist(item.id) ? "fill-current" : ""}`} /></span>
                           </button>
                         </div>
 
                         {/* Card Content (Brand, Title, Price, Add to Cart) */}
-                        <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between text-center">
+                        <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between text-left">
                           <div>
-                            <p className="text-[10px] sm:text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1 truncate">
+                            <p className="text-[11px] sm:text-xs font-extrabold text-mc-red uppercase tracking-[0.12em] mb-1 truncate">
                               {item.brand || item.category_name || "Spare Parts"}
                             </p>
-                            <h3 className="font-bold text-gray-900 text-xs sm:text-sm uppercase line-clamp-2 min-h-[2rem] sm:min-h-[2.5rem] group-hover:text-red-600 transition-colors">
+                            <h3 className="font-bold text-mc-black text-[13px] sm:text-sm line-clamp-2 min-h-[2.25rem] sm:min-h-[2.5rem]">
                               {item.name}
                             </h3>
                             
@@ -1151,7 +1114,7 @@ export default function ProductList({ showSpinner = false, onCloseSpinner, showT
                                     }
                                   }}
                                 >
-                                  <SelectTrigger className="w-full h-8 text-[11px] font-semibold border-gray-200 bg-white focus:ring-red-500 text-gray-700">
+                                  <SelectTrigger aria-label={`Variant for ${item.name}`} className="w-full h-8 text-[11px] font-semibold border-gray-200 bg-white focus:ring-red-500 text-gray-700">
                                     <SelectValue placeholder="Select variant" />
                                   </SelectTrigger>
                                   <SelectContent className="bg-white border-gray-200 shadow-lg z-[100]">
@@ -1177,16 +1140,16 @@ export default function ProductList({ showSpinner = false, onCloseSpinner, showT
                             )}
                           </div>
 
-                          <div className="mt-2 sm:mt-3 pt-2 sm:pt-3 border-t border-gray-100">
-                            <div className="flex items-center justify-center gap-2 mb-2 sm:mb-3">
-                              <span className="text-sm sm:text-base font-extrabold text-red-600">
+                          <div className="mt-2 sm:mt-3">
+                            <div className="flex items-center gap-2 mb-2 sm:mb-3">
+                              <span className="inline-flex rounded-md bg-mc-yellow px-2 py-1 text-sm sm:text-base font-black text-mc-black">
                                 {currentVariant && (selectedCurrency === 'AED' ? (currentVariant.price_aed && currentVariant.price_aed > 0) : (currentVariant.price_inr && currentVariant.price_inr > 0))
                                   ? formatPriceWithSmallDecimals(
                                       currentVariant.price_aed,
                                       currentVariant.price_inr,
                                       "AED",
                                       true,
-                                      "#dc2626"
+                                      "#111111"
                                     )
                                   : `₹ ${item.price}`}
                               </span>
@@ -1198,7 +1161,7 @@ export default function ProductList({ showSpinner = false, onCloseSpinner, showT
                                   e.stopPropagation()
                                   handleAddToCart(item, currentVariant)
                                 }}
-                                className="w-full bg-red-600 hover:bg-red-700 text-white font-bold text-[10px] sm:text-xs uppercase tracking-wider py-1.5 sm:py-2 rounded-lg transition-colors flex items-center justify-center gap-1 sm:gap-2"
+                                className="w-full h-11 sm:h-10 bg-mc-black md:group-hover:bg-mc-red hover:bg-mc-red text-white font-extrabold text-[11px] sm:text-xs uppercase tracking-wider rounded-md transition-[background-color,transform] duration-150 active:scale-[0.97] flex items-center justify-center gap-1.5 sm:gap-2"
                               >
                                 <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                                 Add To Cart
@@ -1218,9 +1181,9 @@ export default function ProductList({ showSpinner = false, onCloseSpinner, showT
                                     productUrl: typeof window !== 'undefined' ? `${window.location.origin}/product/${item.id}` : undefined
                                   })
                                 }}
-                                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] sm:text-xs uppercase tracking-wider py-1.5 sm:py-2 rounded-lg transition-colors flex items-center justify-center gap-1 shadow-sm"
+                                className="w-full h-11 sm:h-10 bg-white hover:bg-green-50 text-green-700 border border-green-600 font-extrabold text-[11px] sm:text-xs uppercase tracking-wider rounded-md transition-[background-color,transform] duration-150 active:scale-[0.97] flex items-center justify-center gap-1.5"
                               >
-                                <MessageCircle className="w-3.5 h-3.5 fill-white shrink-0" />
+                                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                                 Request Stock
                               </Button>
                             )}

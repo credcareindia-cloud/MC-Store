@@ -26,7 +26,7 @@ function ReturnRefundPolicyContent() {
             We want you to be completely satisfied with your purchase. Learn about our return and refund process.
           </p>
           <Badge variant="outline" className="mt-4 bg-green-50 text-green-700 border-green-200">
-            Last updated: {new Date().toLocaleDateString()}
+            Last updated: 11 August 2026
           </Badge>
         </div>
 

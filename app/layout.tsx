@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import type { Metadata, Viewport } from "next"
-import { Inter, Playfair_Display } from "next/font/google"
+import { Archivo, Archivo_Black } from "next/font/google"
 import "./globals.css"
 
 import { StoreProvider } from "@/lib/store/provider"
@@ -13,6 +13,7 @@ import WishlistSync from '@/components/wishlist-sync'
 import CartSync from '@/components/cart-sync'
 import { Toaster } from 'react-hot-toast'
 import { Analytics } from '@vercel/analytics/next'
+import { MotionProvider } from '@/components/motion-provider'
 import {
   DEFAULT_OG_IMAGE,
   getSiteUrl,
@@ -22,8 +23,8 @@ import {
   SITE_TAGLINE,
 } from "@/lib/seo"
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" })
-const playfair = Playfair_Display({ subsets: ["latin"], variable: "--font-playfair" })
+const archivo = Archivo({ subsets: ["latin"], variable: "--font-archivo", display: "swap" })
+const archivoBlack = Archivo_Black({ subsets: ["latin"], weight: "400", variable: "--font-archivo-black", display: "swap" })
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -92,7 +93,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} ${playfair.variable} font-sans`}>
+      <body className={`${archivo.variable} ${archivoBlack.variable} font-sans`}>
         <AuthProvider>
           <SettingsProvider>
             <StoreProvider>
@@ -111,7 +112,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                       },
                     }}
                   />
-                  <div className="pb-28 lg:pb-0">{children}</div>
+                  <MotionProvider>
+                    <div className="pb-28 lg:pb-0">{children}</div>
+                  </MotionProvider>
                 </CurrencyProvider>
               </ShopProvider>
             </StoreProvider>

@@ -33,6 +33,8 @@ export default function MotoCartLogo({
         fontStyle="italic"
         fontSize="76"
         letterSpacing="-1.5"
+        textLength="226"
+        lengthAdjust="spacingAndGlyphs"
       >
         Moto
       </text>
@@ -45,6 +47,8 @@ export default function MotoCartLogo({
         fontStyle="italic"
         fontSize="76"
         letterSpacing="-1.5"
+        textLength="178"
+        lengthAdjust="spacingAndGlyphs"
       >
         cart
       </text>

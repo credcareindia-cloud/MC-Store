@@ -83,8 +83,6 @@ export default function ProductPage() {
   const [quantity, setQuantity] = useState(1)
   const [selectedImageIndex, setSelectedImageIndex] = useState(0)
   const [selectedVariant, setSelectedVariant] = useState<Variant | null>(null)
-  const [showBlur, setShowBlur] = useState(false)
-  const [animationType, setAnimationType] = useState<'cart' | 'wishlist' | 'buy' | null>(null)
 
   const [reviews, setReviews] = useState<any[]>([])
   const [reviewsPage, setReviewsPage] = useState(1)
@@ -112,15 +110,6 @@ export default function ProductPage() {
       fetchReviews(reviewsPage)
     }
   }, [params.id, reviewsPage, product])
-
-  const triggerBlurAnimation = (type: 'cart' | 'wishlist' | 'buy') => {
-    setAnimationType(type)
-    setShowBlur(true)
-    setTimeout(() => {
-      setShowBlur(false)
-      setAnimationType(null)
-    }, 2500)
-  }
 
   const isInWishlist = (productId: number) => {
     return wishlistItems.some(item => item.id === productId)
@@ -179,7 +168,6 @@ export default function ProductPage() {
         }
         await dispatch(addToWishlistAPI(wishlistItem)).unwrap()
         toast.success('Added to wishlist')
-        triggerBlurAnimation('wishlist')
       }
     } catch (error) {
       console.error('Wishlist operation failed:', error)
@@ -241,7 +229,6 @@ export default function ProductPage() {
         variant_id: selectedVariant.id,
         selected_variant: selectedVariant
       }))
-      triggerBlurAnimation('cart')
       toast.success('Added to cart')
     } else if (!hasSelectedCurrencyPrice(selectedVariant)) {
       toast.error("This product is not available in INR")
@@ -270,10 +257,7 @@ export default function ProductPage() {
         variant_id: selectedVariant.id,
         selected_variant: selectedVariant
       }))
-      triggerBlurAnimation('buy')
-      setTimeout(() => {
-        router.push('/order')
-      }, 1500)
+      router.push('/order')
     } else if (!hasSelectedCurrencyPrice(selectedVariant)) {
       toast.error("This product is not available in INR")
     } else {
@@ -327,6 +311,15 @@ export default function ProductPage() {
     setSelectedImageIndex((prev) => (prev === mediaItems.length - 1 ? 0 : prev + 1))
   }
 
+  // Desktop hover zoom (mouse only — touch devices keep swipe). Origin follows the pointer.
+  const [isZoomed, setIsZoomed] = useState(false)
+  const zoomLayerRef = useRef<HTMLDivElement>(null)
+  const handleZoomMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || !zoomLayerRef.current) return
+    const r = e.currentTarget.getBoundingClientRect()
+    zoomLayerRef.current.style.transformOrigin = `${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`
+  }
+
   // Swipe handling for mobile & tablet
   const touchStartXRef = useRef<number | null>(null)
   const touchStartYRef = useRef<number | null>(null)
@@ -370,6 +363,7 @@ export default function ProductPage() {
 
   const handleVariantChange = (variant: Variant) => {
     setSelectedVariant(variant)
+    setIsZoomed(false)
     setSelectedImageIndex(0)
     setQuantity(1)
     if (variant.stock_quantity === 0) {
@@ -381,9 +375,9 @@ export default function ProductPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white">
+      <div className="min-h-screen bg-mc-soft">
         <Navbar />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8" aria-busy="true">
           <div className="animate-pulse">
             <div className="h-4 w-40 bg-gray-100 rounded-full mb-8" />
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
@@ -473,70 +467,25 @@ export default function ProductPage() {
   ]
 
   return (
-    <div className="min-h-screen bg-white relative">
+    <div className="min-h-screen bg-mc-soft relative pb-20 lg:pb-0">
       <Navbar />
 
-      {/* Blur Overlay */}
-      {showBlur && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/30 backdrop-blur-md animate-in fade-in duration-500" />
-          <div className="relative z-10">
-            {animationType === 'wishlist' && (
-              <div className="animate-in zoom-in-50 duration-700">
-                <div className="bg-white rounded-3xl p-8 shadow-2xl">
-                  <Heart className="w-16 h-16 text-zinc-900 fill-zinc-900 mx-auto" />
-                </div>
-                <p className="text-center text-white font-semibold text-lg mt-4">
-                  {isInWishlist(product.id) ? 'Removed from Wishlist' : 'Added to Wishlist'}
-                </p>
-              </div>
-            )}
-            {animationType === 'cart' && (
-              <div className="animate-in zoom-in-50 duration-700">
-                <div className="bg-white rounded-3xl p-8 shadow-2xl">
-                  <ShoppingCart className="w-16 h-16 text-zinc-900 mx-auto" />
-                </div>
-                <p className="text-center text-white font-semibold text-lg mt-4">Added to Cart</p>
-              </div>
-            )}
-            {animationType === 'buy' && (
-              <div className="animate-in zoom-in-50 duration-700">
-                <div className="bg-white rounded-3xl p-8 shadow-2xl">
-                  <Zap className="w-16 h-16 text-zinc-900 mx-auto" />
-                </div>
-                <p className="text-center text-white font-semibold text-lg mt-4">Processing Your Order...</p>
-                <div className="mt-3 w-40 h-1 bg-white/30 rounded-full mx-auto overflow-hidden">
-                  <div className="h-full bg-white rounded-full" style={{ width: "100%", animation: "progress 1.5s ease-in-out" }} />
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      <style jsx>{`
-        @keyframes progress {
-          0% { width: 0%; }
-          100% { width: 100%; }
-        }
-      `}</style>
-
-      <div className={`transition-all duration-300 ${showBlur ? "blur-sm" : ""}`}>
+      <div>
         {/* Breadcrumb */}
-        <div className="border-b border-gray-100">
+        <div className="bg-mc-soft">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center gap-2 py-3 text-sm text-gray-500">
-              <button onClick={() => router.push('/')} className="hover:text-gray-900 transition-colors">Home</button>
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 py-1 text-[13px] text-zinc-600">
+              <button onClick={() => router.push('/')} className="min-h-11 font-bold text-mc-black underline underline-offset-4 hover:text-mc-red transition-colors">Home</button>
               <ChevronRight className="w-3.5 h-3.5" />
               <button
                 onClick={() => router.push(`/products?category=${product.category_id}`)}
-                className="hover:text-gray-900 transition-colors"
+                className="min-h-11 font-semibold hover:text-mc-red transition-colors"
               >
                 {product.category_name}
               </button>
               <ChevronRight className="w-3.5 h-3.5" />
-              <span className="text-gray-900 font-medium truncate max-w-[200px] sm:max-w-xs">{product.name}</span>
-            </div>
+              <span className="text-zinc-700 truncate max-w-[180px] sm:max-w-xs">{product.name}</span>
+            </nav>
           </div>
         </div>
 
@@ -560,10 +509,13 @@ export default function ProductPage() {
             <div className="lg:col-span-7">
               <div className="lg:sticky lg:top-24 space-y-3">
                 {/* Main media container with swipe & arrow navigation */}
-                <div 
-                  className="relative bg-gray-50 rounded-2xl overflow-hidden aspect-square select-none group touch-pan-y"
+                <div
+                  className={`relative bg-white rounded-2xl border-2 border-mc-line overflow-hidden aspect-square select-none group touch-pan-y ${currentMedia?.type !== 'video' ? 'lg:cursor-zoom-in' : ''}`}
                   onTouchStart={handleTouchStart}
                   onTouchEnd={handleTouchEnd}
+                  onPointerEnter={(e) => { if (e.pointerType === 'mouse' && currentMedia?.type !== 'video') { handleZoomMove(e); setIsZoomed(true) } }}
+                  onPointerMove={handleZoomMove}
+                  onPointerLeave={() => setIsZoomed(false)}
                 >
                   {currentMedia?.type === 'video' ? (
                     <div className="w-full h-full bg-black flex items-center justify-center">
@@ -577,14 +529,20 @@ export default function ProductPage() {
                       />
                     </div>
                   ) : (
-                    <Image
-                      src={currentMedia?.url || `/placeholder.svg?height=600&width=600&query=${encodeURIComponent(product.name)}`}
-                      alt={product.name || 'Product image'}
-                      fill
-                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 58vw, 660px"
-                      className="object-contain p-6 sm:p-10 transition-opacity duration-300"
-                      priority
-                    />
+                    <div
+                      ref={zoomLayerRef}
+                      key={currentMedia?.url}
+                      className={`absolute inset-0 transition-transform duration-200 ease-out ${isZoomed ? 'lg:scale-[2.2]' : ''}`}
+                    >
+                      <Image
+                        src={currentMedia?.url || `/placeholder.svg?height=600&width=600&query=${encodeURIComponent(product.name)}`}
+                        alt={product.name || 'Product image'}
+                        fill
+                        sizes="(max-width: 768px) 100vw, (max-width: 1200px) 58vw, 660px"
+                        className="object-contain p-6 sm:p-10"
+                        priority
+                      />
+                    </div>
                   )}
 
                   {/* Left & Right Arrow Navigation (Desktop & Laptops click, hidden on mobile) */}
@@ -596,10 +554,10 @@ export default function ProductPage() {
                           e.stopPropagation()
                           handlePrevImage()
                         }}
-                        className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/85 hover:bg-white text-gray-800 shadow-md backdrop-blur-sm items-center justify-center transition-all duration-200 opacity-0 group-hover:opacity-100 hover:scale-105 active:scale-95"
+                        className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white text-mc-black shadow-md items-center justify-center transition-[opacity,background-color,transform] duration-200 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-mc-red hover:text-white active:scale-95"
                         aria-label="Previous media"
                       >
-                        <ChevronLeft className="w-5 h-5 text-gray-800" />
+                        <ChevronLeft className="w-5 h-5" />
                       </button>
 
                       <button
@@ -608,22 +566,22 @@ export default function ProductPage() {
                           e.stopPropagation()
                           handleNextImage()
                         }}
-                        className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/85 hover:bg-white text-gray-800 shadow-md backdrop-blur-sm items-center justify-center transition-all duration-200 opacity-0 group-hover:opacity-100 hover:scale-105 active:scale-95"
+                        className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white text-mc-black shadow-md items-center justify-center transition-[opacity,background-color,transform] duration-200 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-mc-red hover:text-white active:scale-95"
                         aria-label="Next media"
                       >
-                        <ChevronRight className="w-5 h-5 text-gray-800" />
+                        <ChevronRight className="w-5 h-5" />
                       </button>
                     </>
                   )}
 
                   {/* Mobile Swipe Pagination Dots Indicator (hidden when video is active so controls remain unobstructed) */}
                   {mediaItems.length > 1 && currentMedia?.type !== 'video' && (
-                    <div className="sm:hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-black/40 backdrop-blur-sm px-2.5 py-1 rounded-full pointer-events-none">
+                    <div className="sm:hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 pointer-events-none">
                       {mediaItems.map((_, i) => (
                         <span
                           key={i}
                           className={`h-1.5 rounded-full transition-all duration-300 ${
-                            selectedImageIndex === i ? "w-4 bg-white" : "w-1.5 bg-white/50"
+                            selectedImageIndex === i ? "w-5 bg-mc-black" : "w-1.5 bg-zinc-300"
                           }`}
                         />
                       ))}
@@ -634,12 +592,12 @@ export default function ProductPage() {
                   {currentMedia?.type !== 'video' && (
                     <div className="absolute top-4 left-4 flex flex-col gap-2">
                       {product.is_new && (
-                        <span className="bg-emerald-500 text-white text-xs font-semibold px-3 py-1 rounded-full">
+                        <span className="bg-mc-black text-white text-xs font-black uppercase tracking-wide px-2.5 py-1 rounded-md">
                           New
                         </span>
                       )}
                       {product.condition_type && product.condition_type !== 'none' && (
-                        <span className="bg-zinc-900 text-white text-xs font-semibold px-3 py-1 rounded-full capitalize">
+                        <span className="bg-mc-red text-white text-xs font-black uppercase tracking-wide px-2.5 py-1 rounded-md">
                           {conditionLabels[product.condition_type]}
                         </span>
                       )}
@@ -651,19 +609,17 @@ export default function ProductPage() {
                     <div className="absolute top-4 right-4 flex flex-col gap-2">
                       <button
                         onClick={(e) => { e.stopPropagation(); handleToggleWishlist(product) }}
-                        className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-200 ${
-                          isInWishlist(product.id)
-                            ? 'bg-zinc-900 text-white shadow-lg'
-                            : 'bg-white/90 backdrop-blur-sm text-gray-600 hover:bg-white shadow-md hover:text-zinc-900'
+                        className={`w-11 h-11 rounded-full flex items-center justify-center shadow-md transition-[color,transform] duration-150 active:scale-90 bg-white ${
+                          isInWishlist(product.id) ? 'text-mc-red' : 'text-zinc-600 hover:text-mc-red'
                         }`}
                         aria-label={isInWishlist(product.id) ? 'Remove from wishlist' : 'Add to wishlist'}
                       >
-                        <Heart className={`w-5 h-5 ${isInWishlist(product.id) ? 'fill-white' : ''}`} />
+                        <Heart className={`w-5 h-5 ${isInWishlist(product.id) ? 'fill-current' : ''}`} />
                       </button>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <button
-                            className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center shadow-md hover:bg-white transition-colors text-gray-600 hover:text-zinc-900"
+                            className="w-11 h-11 rounded-full bg-white flex items-center justify-center shadow-md transition-colors text-zinc-600 hover:text-mc-red"
                             aria-label="Share product"
                           >
                             <Share2 className="w-5 h-5" />
@@ -681,7 +637,7 @@ export default function ProductPage() {
                   {/* Stock indicator (hidden during video playback) */}
                   {currentMedia?.type !== 'video' && stockQty > 0 && stockQty <= 5 && (
                     <div className="absolute bottom-4 left-4">
-                      <span className="bg-amber-500 text-white text-xs font-semibold px-3 py-1 rounded-full">
+                      <span className="bg-mc-yellow text-mc-black text-xs font-black uppercase px-2.5 py-1 rounded-md">
                         Only {stockQty} left
                       </span>
                     </div>
@@ -699,10 +655,8 @@ export default function ProductPage() {
                             key={`video-${index}`}
                             type="button"
                             onClick={() => setSelectedImageIndex(index)}
-                            className={`relative aspect-square rounded-xl overflow-hidden bg-zinc-900 transition-all duration-200 group/vthumb ${
-                              isSelected
-                                ? "ring-2 ring-zinc-900 ring-offset-2"
-                                : "hover:ring-2 hover:ring-gray-300 hover:ring-offset-1"
+                            className={`relative aspect-square rounded-xl overflow-hidden bg-mc-black border-2 transition-[border-color,transform] duration-150 group/vthumb md:hover:-translate-y-0.5 ${
+                              isSelected ? "border-mc-red" : "border-transparent hover:border-zinc-400"
                             }`}
                             aria-label="Play product video"
                           >
@@ -729,10 +683,8 @@ export default function ProductPage() {
                           key={`img-${index}`}
                           type="button"
                           onClick={() => setSelectedImageIndex(index)}
-                          className={`relative aspect-square rounded-xl overflow-hidden bg-gray-50 transition-all duration-200 ${
-                            isSelected
-                              ? "ring-2 ring-zinc-900 ring-offset-2"
-                              : "hover:ring-2 hover:ring-gray-200 hover:ring-offset-1"
+                          className={`relative aspect-square rounded-xl overflow-hidden bg-white border-2 transition-[border-color,transform] duration-150 md:hover:-translate-y-0.5 ${
+                            isSelected ? "border-mc-black" : "border-mc-line hover:border-zinc-400"
                           }`}
                           aria-label={`Select image ${index + 1}`}
                         >
@@ -754,7 +706,8 @@ export default function ProductPage() {
             {/* ─── Right: Product Info (Zytheme Autoshop Screenshot 2 Style) ─── */}
             <div className="lg:col-span-5 space-y-6">
               <div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 uppercase tracking-tight">
+                <p className="mb-2 text-xs font-extrabold uppercase tracking-[0.14em] text-mc-red-dark">{product.brand || product.category_name}</p>
+                <h1 className="font-display text-2xl sm:text-[32px] leading-[1.05] text-mc-black uppercase">
                   {product.name}
                 </h1>
 
@@ -773,7 +726,7 @@ export default function ProductPage() {
                       );
                     })}
                   </div>
-                  <span className="text-xs text-gray-500 font-semibold">
+                  <span className="text-[13px] text-zinc-600 font-semibold">
                     {product.avg_rating ? `${product.avg_rating.toFixed(1)} / 5` : "No ratings"} ({product.total_reviews || 0} Reviews)
                   </span>
                 </div>
@@ -782,13 +735,13 @@ export default function ProductPage() {
               {/* Price block - ONLY MRP */}
               <div className="flex items-baseline gap-3">
                 {currencyAvailable && (selectedVariant || product) ? (
-                  <span className="text-3xl font-extrabold text-red-600">
+                  <span className="inline-flex rounded-lg bg-mc-yellow px-4 py-2 text-3xl font-black text-mc-black">
                     {formatPriceWithSmallDecimals(
                       (selectedVariant?.price_aed && selectedVariant.price_aed > 0) ? selectedVariant.price_aed : product.price_aed,
                       (selectedVariant?.price_inr && selectedVariant.price_inr > 0) ? selectedVariant.price_inr : (product.price_inr || product.price),
                       selectedCurrency,
                       true,
-                      "#dc2626"
+                      "#111111"
                     )}
                   </span>
                 ) : (
@@ -798,7 +751,7 @@ export default function ProductPage() {
 
               {/* Short description */}
               {product.description && (
-                <p className="text-sm text-gray-600 leading-relaxed">
+                <p className="text-[15px] text-zinc-600 leading-relaxed">
                   {product.description}
                 </p>
               )}
@@ -806,7 +759,7 @@ export default function ProductPage() {
               {/* Variant Selector */}
               {product.variants && product.variants.length > 1 && (
                 <div className="space-y-3 pt-2">
-                  <span className="text-xs font-bold uppercase text-gray-700">Select Variant:</span>
+                  <span className="text-xs font-extrabold uppercase tracking-[0.08em] text-mc-black">Select variant</span>
                   <div className="flex flex-wrap gap-2">
                     {product.variants.map((v) => {
                       const isSelected = selectedVariant?.id === v.id;
@@ -822,14 +775,15 @@ export default function ProductPage() {
                           key={v.id}
                           onClick={() => handleVariantChange(v)}
                           disabled={!isAvail}
-                          className={`px-3 py-2 text-xs font-bold rounded-lg border transition-all ${
+                          aria-pressed={isSelected}
+                          className={`min-h-11 px-3.5 py-2 text-[13px] font-bold rounded-lg border-2 transition-[background-color,border-color,color,transform] duration-200 active:scale-[0.97] ${
                             isSelected
-                              ? "border-red-600 bg-red-50 text-red-600 shadow-sm"
+                              ? "border-mc-black bg-mc-black text-white"
                               : isAvail
                               ? isOutOfStock
-                                ? "border-gray-200 bg-gray-50 text-gray-500 hover:border-gray-300 opacity-60"
-                                : "border-gray-200 bg-white text-gray-700 hover:border-gray-400"
-                              : "border-gray-100 bg-gray-50 text-gray-400 cursor-not-allowed line-through"
+                                ? "border-mc-line bg-white text-zinc-500 hover:border-zinc-400 opacity-60"
+                                : "border-mc-line bg-white text-mc-black hover:border-mc-black"
+                              : "border-mc-line bg-zinc-50 text-zinc-400 cursor-not-allowed line-through"
                           }`}
                         >
                           {displayName} - {priceStr} {isOutOfStock ? " (Out of stock)" : ""}
@@ -841,11 +795,11 @@ export default function ProductPage() {
               )}
 
               {/* OTHER DETAILS Section (Screenshot 2) */}
-              <div className="bg-stone-50 border border-stone-200 p-4 rounded-xl space-y-2">
-                <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider mb-2">
-                  OTHER DETAILS :
+              <div className="bg-white border-2 border-mc-line p-4 rounded-xl space-y-2">
+                <h3 className="text-xs font-extrabold text-mc-black uppercase tracking-[0.08em] mb-2">
+                  Other details
                 </h3>
-                <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="grid grid-cols-2 gap-2 text-[13px]">
                   <div>
                     <span className="font-semibold text-gray-700">Product : </span>
                     <span className="text-gray-600">{product.category_name}</span>
@@ -853,13 +807,13 @@ export default function ProductPage() {
 
                   <div>
                     <span className="font-semibold text-gray-700">Availability : </span>
-                    <span className={stockQty > 0 ? "text-red-600 font-bold" : "text-gray-400 font-bold"}>
+                    <span className={stockQty > 0 ? "text-green-700 font-bold" : "text-zinc-500 font-bold"}>
                       {stockQty > 0 ? "In Stock" : "Out of Stock"}
                     </span>
                   </div>
                   <div>
                     <span className="font-semibold text-gray-700">Brand : </span>
-                    <span className="text-red-600 font-bold">{product.brand || "Motoclub"}</span>
+                    <span className="text-mc-black font-bold">{product.brand || "Motoclub"}</span>
                   </div>
                 </div>
               </div>
@@ -868,49 +822,51 @@ export default function ProductPage() {
               <div className="space-y-4 pt-2">
                 {stockQty > 0 && product.is_available ? (
                   <>
-                    <div className="flex flex-wrap items-center gap-4">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold uppercase text-gray-700">Quantity :</span>
-                        <div className="flex items-center border border-gray-300 rounded-lg bg-white overflow-hidden">
-                          <button
-                            onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                            className="w-8 h-8 flex items-center justify-center text-gray-600 hover:bg-gray-100 font-bold"
-                            disabled={!currencyAvailable}
-                          >
-                            -
-                          </button>
-                          <span className="w-10 h-8 flex items-center justify-center text-xs font-bold border-x border-gray-300">
-                            {quantity}
-                          </span>
-                          <button
-                            onClick={() => setQuantity(Math.min(stockQty, quantity + 1))}
-                            className="w-8 h-8 flex items-center justify-center text-gray-600 hover:bg-gray-100 font-bold"
-                            disabled={!currencyAvailable}
-                          >
-                            +
-                          </button>
-                        </div>
+                    <div className="flex items-stretch gap-3">
+                      <div className="flex items-center rounded-lg border-2 border-mc-line bg-white" role="group" aria-label="Quantity">
+                        <button
+                          onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                          className="w-11 h-12 flex items-center justify-center text-mc-black hover:bg-mc-soft text-lg font-bold rounded-l-md disabled:opacity-40"
+                          disabled={!currencyAvailable}
+                          aria-label="Decrease quantity"
+                        >
+                          −
+                        </button>
+                        <span aria-live="polite" className="w-9 text-center text-[15px] font-black">
+                          {quantity}
+                        </span>
+                        <button
+                          onClick={() => setQuantity(Math.min(stockQty, quantity + 1))}
+                          className="w-11 h-12 flex items-center justify-center text-mc-black hover:bg-mc-soft text-lg font-bold rounded-r-md disabled:opacity-40"
+                          disabled={!currencyAvailable}
+                          aria-label="Increase quantity"
+                        >
+                          +
+                        </button>
                       </div>
 
                       <Button
                         onClick={handleAddToCart}
-                        className="bg-red-600 hover:bg-red-700 text-white font-bold uppercase text-xs tracking-wider px-6 py-2.5 rounded-lg shadow-sm transition-colors"
+                        className="flex-1 h-auto min-h-12 bg-mc-black hover:bg-zinc-800 text-white font-black uppercase text-[13px] tracking-wider rounded-lg transition-[background-color,transform] duration-150 active:scale-[0.97]"
                       >
+                        <ShoppingCart className="w-4 h-4 mr-2" />
                         Add To Cart
                       </Button>
 
                       <Button
                         onClick={() => handleToggleWishlist(product)}
                         variant="outline"
-                        className="border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-xs py-2.5 rounded-lg"
+                        aria-label={isInWishlist(product.id) ? 'Remove from wishlist' : 'Add to wishlist'}
+                        aria-pressed={isInWishlist(product.id)}
+                        className={`h-auto min-h-12 w-12 p-0 rounded-lg border-2 border-mc-line bg-white hover:bg-white transition-[color,transform] duration-150 active:scale-90 ${isInWishlist(product.id) ? 'text-mc-red' : 'text-zinc-600 hover:text-mc-red'}`}
                       >
-                        Wishlist
+                        <Heart className={`w-5 h-5 ${isInWishlist(product.id) ? 'fill-current' : ''}`} />
                       </Button>
                     </div>
 
                     <Button
                       onClick={handleBuyNow}
-                      className="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-bold uppercase text-xs tracking-wider py-3 rounded-lg shadow-sm transition-colors mt-2"
+                      className="w-full h-auto min-h-[52px] bg-mc-red hover:bg-mc-red-dark text-white font-black uppercase text-[15px] tracking-wider rounded-lg shadow-[0_10px_24px_-10px_rgba(229,9,20,.7)] transition-[background-color,transform] duration-150 active:scale-[0.98]"
                     >
                       Buy Now
                     </Button>
@@ -939,13 +895,13 @@ export default function ProductPage() {
                           : `₹ ${product.price}`,
                         productUrl: typeof window !== 'undefined' ? window.location.href : undefined
                       })}
-                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider py-3.5 rounded-lg shadow-md flex items-center justify-center gap-2 transition-all hover:scale-[1.01]"
+                      className="w-full h-auto min-h-12 whitespace-normal text-center leading-tight px-3 bg-emerald-700 hover:bg-emerald-800 text-white font-black text-[13px] uppercase tracking-wide rounded-lg flex items-center justify-center gap-2 transition-[background-color,transform] duration-150 active:scale-[0.98]"
                     >
-                      <MessageCircle className="w-4.5 h-4.5 fill-white" />
+                      <MessageCircle className="w-4 h-4 fill-white" />
                       Request Product via WhatsApp
                     </Button>
                     <div className="flex justify-between items-center pt-1">
-                      <span className="text-[11px] text-emerald-800 font-medium">Fast inquiry response</span>
+                      <span className="text-xs text-emerald-800 font-semibold">Fast inquiry response</span>
                       <Button
                         onClick={() => handleToggleWishlist(product)}
                         variant="ghost"
@@ -965,14 +921,14 @@ export default function ProductPage() {
       </div>
 
       {/* Product Reviews Section */}
-      <div className="border-t border-gray-100 bg-gray-50/50 py-12">
+      <div className="bg-white border-t-[3px] border-mc-red py-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             {/* Rating Summary */}
             <div className="lg:col-span-4 space-y-4">
-              <h2 className="text-xl font-bold text-gray-900 uppercase tracking-tight">Customer Reviews</h2>
+              <h2 className="font-display text-2xl text-mc-black uppercase">Customer Reviews</h2>
               <div className="flex items-baseline gap-2">
-                <span className="text-4xl font-extrabold text-gray-900">
+                <span className="font-display text-5xl text-mc-black">
                   {product.avg_rating ? product.avg_rating.toFixed(1) : "0.0"}
                 </span>
                 <span className="text-sm text-gray-500">out of 5</span>
@@ -988,7 +944,7 @@ export default function ProductPage() {
                   );
                 })}
               </div>
-              <p className="text-xs text-gray-500 font-semibold uppercase tracking-wider">
+              <p className="text-xs text-zinc-500 font-bold uppercase tracking-wider">
                 Based on {product.total_reviews || 0} customer reviews
               </p>
             </div>
@@ -998,16 +954,16 @@ export default function ProductPage() {
               {reviewsLoading ? (
                 <div className="text-center py-6 text-sm text-gray-500">Loading reviews...</div>
               ) : reviews.length === 0 ? (
-                <div className="text-center py-6 text-sm text-gray-500 bg-white rounded-2xl border border-gray-100 p-6">
+                <div className="text-center py-6 text-sm text-zinc-600 bg-mc-soft rounded-xl border-2 border-dashed border-mc-line p-6">
                   No reviews yet for this product. Be the first to share your thoughts after purchase!
                 </div>
               ) : (
                 <div className="space-y-4">
                   {reviews.map((r: any) => (
-                    <div key={r.id} className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm space-y-3">
+                    <div key={r.id} className="bg-white rounded-xl p-5 border-2 border-mc-line border-l-mc-red space-y-3">
                       <div className="flex justify-between items-start">
                         <div>
-                          <h4 className="text-sm font-bold text-gray-900 uppercase">{r.customer_name}</h4>
+                          <h4 className="text-sm font-extrabold text-mc-black uppercase">{r.customer_name}</h4>
                           <div className="flex items-center text-red-600 mt-1">
                             {[...Array(5)].map((_, i) => (
                               <Star 
@@ -1017,11 +973,11 @@ export default function ProductPage() {
                             ))}
                           </div>
                         </div>
-                        <span className="text-xs text-gray-400">
+                        <span className="text-xs text-zinc-500">
                           {new Date(r.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}
                         </span>
                       </div>
-                      <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">{r.review}</p>
+                      <p className="text-sm text-zinc-700 leading-relaxed">{r.review}</p>
                     </div>
                   ))}
 
@@ -1066,7 +1022,7 @@ export default function ProductPage() {
 
       {/* Mobile sticky bottom bar */}
       {product && (
-        <div className="fixed bottom-[52px] left-0 right-0 z-30 bg-white border-t border-gray-100 p-2.5 lg:hidden shadow-md">
+        <div className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-2 right-2 z-[101] rounded-xl bg-white border border-mc-line p-2 lg:hidden shadow-[0_-10px_30px_-12px_rgba(0,0,0,.2)] animate-in slide-in-from-bottom-full [animation-duration:260ms] motion-reduce:animate-none">
           {stockQty <= 0 || !product.is_available ? (
             <Button
               onClick={(e) => handleWhatsAppProductRequest(e, {
@@ -1081,7 +1037,7 @@ export default function ProductPage() {
                   : `₹ ${product.price}`,
                 productUrl: typeof window !== 'undefined' ? window.location.href : undefined
               })}
-              className="w-full h-12 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-md flex items-center justify-center gap-2"
+              className="w-full h-12 whitespace-normal leading-tight px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[13px] font-black uppercase tracking-wide flex items-center justify-center gap-2 active:scale-[0.98]"
             >
               <MessageCircle className="w-4 h-4 fill-white" />
               Request Product via WhatsApp
@@ -1091,7 +1047,7 @@ export default function ProductPage() {
               <Button
                 onClick={handleAddToCart}
                 variant="outline"
-                className="flex-1 h-12 rounded-xl border-gray-200 text-sm font-semibold"
+                className="flex-1 h-12 rounded-lg border-0 bg-mc-black hover:bg-zinc-800 text-white text-[13px] font-black uppercase tracking-wide active:scale-[0.97]"
                 disabled={!currencyAvailable || !selectedVariant}
               >
                 <ShoppingCart className="w-4 h-4 mr-2" />
@@ -1099,7 +1055,7 @@ export default function ProductPage() {
               </Button>
               <Button
                 onClick={handleBuyNow}
-                className="flex-[2] h-12 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-sm font-semibold shadow-sm"
+                className="flex-[1.3] h-12 bg-mc-red hover:bg-mc-red-dark text-white rounded-lg text-[13px] font-black uppercase tracking-wide active:scale-[0.97]"
                 disabled={!currencyAvailable || !selectedVariant}
               >
                 <Zap className="w-4 h-4 mr-2" />

@@ -1,6 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   serverExternalPackages: ["pg", "pg-native"],
+  // Old restaurant reservation page (not part of the auto-parts store). Its APIs and data are kept.
+  async redirects() {
+    return [{ source: "/reservations", destination: "/contact", permanent: true }]
+  },
   eslint: {
     ignoreDuringBuilds: true,
   },

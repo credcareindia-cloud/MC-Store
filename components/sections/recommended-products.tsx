@@ -133,66 +133,64 @@ export default function RecommendedProducts({
 
     return (
       <div
-        className="group cursor-pointer"
+        className="group h-full cursor-pointer overflow-hidden rounded-xl border-2 border-mc-line bg-white transition-[border-color,box-shadow,transform] duration-200 active:scale-[0.985] md:hover:-translate-y-1 md:hover:border-mc-red md:hover:shadow-[0_16px_30px_-14px_rgba(229,9,20,.5)]"
         onClick={() => handleProductClick(product.id)}
       >
-        <div className="relative aspect-square rounded-2xl overflow-hidden bg-white border border-gray-100 mb-3 transition-all duration-300 group-hover:shadow-xl group-hover:shadow-black/[0.06] group-hover:border-gray-200">
+        <div className="relative aspect-square overflow-hidden bg-mc-soft">
           <Image
             src={product.image_urls?.[0] || "/placeholder.svg"}
             alt={product.name}
             fill
-            className="object-contain p-4 transition-transform duration-500 group-hover:scale-110"
+            className="object-contain p-4 transition-transform duration-300 md:group-hover:scale-105"
           />
 
-          {/* Overlay gradient on hover */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
 
           {/* Top-left badges */}
-          <div className="absolute top-2.5 left-2.5 flex flex-col gap-1.5">
+          <div className="absolute top-0 left-0 flex flex-col items-start gap-1.5">
             {hasDiscount && (
-              <span className="bg-rose-500 text-white text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full tracking-wide">
+              <span className="bg-mc-red text-white text-xs font-black px-2.5 py-1 rounded-br-lg">
                 -{discountPercent}%
               </span>
             )}
             {product.is_new && (
-              <span className="bg-emerald-500 text-white text-[10px] sm:text-xs font-medium px-2 py-0.5 rounded-full">
+              <span className="ml-2 bg-mc-black text-white text-[11px] font-black uppercase px-2 py-0.5 rounded-md">
                 New
               </span>
             )}
           </div>
 
-          {/* Quick view pill on hover */}
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300">
-            <span className="bg-zinc-900/90 backdrop-blur-sm text-white text-xs font-medium px-4 py-1.5 rounded-full whitespace-nowrap">
+          {/* Quick view pill on hover (desktop) */}
+          <div className="absolute bottom-3 left-1/2 hidden -translate-x-1/2 translate-y-2 opacity-0 transition-[opacity,transform] duration-200 md:block md:group-hover:translate-y-0 md:group-hover:opacity-100">
+            <span className="bg-mc-black text-white text-xs font-bold uppercase tracking-wide px-4 py-2 rounded-md whitespace-nowrap">
               Quick View
             </span>
           </div>
         </div>
 
         {/* Product info */}
-        <div className={compact ? "px-0.5" : "px-1"}>
+        <div className={compact ? "p-2.5" : "p-3"}>
           {product.brand && (
-            <p className="text-[10px] sm:text-xs font-medium text-gray-400 uppercase tracking-wider mb-0.5">
+            <p className="text-[11px] sm:text-xs font-extrabold text-mc-red uppercase tracking-[0.12em] mb-0.5 truncate">
               {product.brand}
             </p>
           )}
-          <h3 className={`font-medium text-gray-900 line-clamp-2 group-hover:text-zinc-600 transition-colors leading-snug ${compact ? "text-xs" : "text-sm"}`}>
+          <h3 className={`font-bold text-mc-black line-clamp-2 leading-snug ${compact ? "text-[13px]" : "text-sm"}`}>
             {product.name}
           </h3>
-          <div className="flex items-baseline gap-2 mt-1.5">
+          <div className="flex flex-wrap items-baseline gap-2 mt-2">
             {price > 0 ? (
               <>
-                <span className={`font-bold text-gray-900 ${compact ? "text-sm" : "text-base"}`}>
+                <span className={`rounded-md bg-mc-yellow px-2 py-0.5 font-black text-mc-black ${compact ? "text-sm" : "text-base"}`}>
                   {currencySymbol}{price.toLocaleString()}
                 </span>
                 {hasDiscount && (
-                  <span className="text-xs text-gray-400 line-through">
+                  <span className="text-xs text-zinc-500 line-through">
                     {currencySymbol}{originalPrice.toLocaleString()}
                   </span>
                 )}
               </>
             ) : (
-              <span className="text-xs text-gray-400">Unavailable</span>
+              <span className="text-xs font-semibold text-zinc-500">Unavailable</span>
             )}
           </div>
         </div>
@@ -201,21 +199,21 @@ export default function RecommendedProducts({
   }
 
   return (
-    <div className="py-10 sm:py-14">
+    <div className="bg-mc-soft py-10 sm:py-14">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section header */}
         <div className="flex items-end justify-between mb-6 sm:mb-8">
           <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
+            <h2 className="font-display text-2xl sm:text-3xl text-mc-black uppercase leading-none">
               You Might Also Like
             </h2>
-            <p className="text-sm text-gray-500 mt-1 hidden sm:block">
+            <p className="text-sm text-zinc-600 mt-2 hidden sm:block">
               Similar products picked for you
             </p>
           </div>
           <button
             onClick={() => router.push(`/products?category=${categoryId}`)}
-            className="text-sm font-medium text-zinc-600 hover:text-zinc-900 transition-colors flex items-center gap-1 group/btn shrink-0"
+            className="min-h-11 text-[13px] sm:text-sm font-extrabold uppercase tracking-wide text-mc-red-dark flex items-center gap-1 group/btn shrink-0"
           >
             View all
             <ChevronRight className="w-4 h-4 transition-transform group-hover/btn:translate-x-0.5" />
@@ -231,7 +229,7 @@ export default function RecommendedProducts({
 
         {/* Mobile horizontal scroll */}
         <div className="sm:hidden -mx-4 px-4">
-          <div className="flex gap-3 overflow-x-auto pb-4 scrollbar-hide snap-x snap-mandatory">
+          <div tabIndex={0} role="region" aria-label="Recommended products" className="flex gap-3 overflow-x-auto pb-4 scrollbar-hide snap-x snap-mandatory focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mc-yellow rounded-lg">
             {recommendedProducts.slice(0, 6).map((product) => (
               <div 
                 key={product.id}
@@ -245,11 +243,11 @@ export default function RecommendedProducts({
               className="flex-none w-[42%] snap-start cursor-pointer group"
               onClick={() => router.push(`/products?category=${categoryId}`)}
             >
-              <div className="aspect-square rounded-2xl bg-gray-50 border border-dashed border-gray-200 flex flex-col items-center justify-center gap-2 transition-all duration-300 group-hover:bg-gray-100 group-hover:border-gray-300 mb-3">
-                <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center group-hover:bg-gray-300 transition-colors">
-                  <ArrowRight className="w-5 h-5 text-gray-500" />
+              <div className="aspect-square rounded-xl bg-mc-black flex flex-col items-center justify-center gap-2 active:scale-[0.97] transition-transform">
+                <div className="w-11 h-11 rounded-full bg-mc-red flex items-center justify-center">
+                  <ArrowRight className="w-5 h-5 text-white" />
                 </div>
-                <span className="text-xs font-medium text-gray-500">See more</span>
+                <span className="text-xs font-extrabold uppercase tracking-wide text-white">See more</span>
               </div>
             </div>
           </div>

@@ -15,6 +15,7 @@ export default function HomePage() {
       <Navbar />
 
       {/* Category Sidebar Filtration & All Products Catalog */}
+      <h1 className="sr-only">Shop genuine car and bike parts</h1>
       <Suspense fallback={<ProductListSkeleton />}>
         <ProductList showTopPicks={false} />
       </Suspense>

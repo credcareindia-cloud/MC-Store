@@ -12,7 +12,20 @@ const config: Config = {
   ],
   theme: {
   	extend: {
+  		fontFamily: {
+  			sans: ['var(--font-archivo)', 'system-ui', 'sans-serif'],
+  			display: ['var(--font-archivo-black)', 'var(--font-archivo)', 'sans-serif']
+  		},
   		colors: {
+  			// MotoCart "Pit Lane" brand tokens (separate from the shadcn variables, which this app does not load)
+  			mc: {
+  				red: '#E50914',
+  				'red-dark': '#B80710',
+  				black: '#111111',
+  				yellow: '#FFC400',
+  				soft: '#F2F2F2',
+  				line: '#E5E5E5'
+  			},
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
   			card: {

@@ -3,9 +3,19 @@
 @tailwind utilities;
 
 :root {
-  --font-inter: "Inter", sans-serif;
-  --font-playfair: "Playfair Display", serif;
   --landing-header-height: 5.75rem;
+}
+
+/* Visitors who ask their device to reduce motion get no movement (fades are effectively instant). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @layer base {
@@ -205,3 +215,9 @@
   }
 }
 
+
+/* Hero slide progress bar (Pit Lane) */
+@keyframes mc-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}

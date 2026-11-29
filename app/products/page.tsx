@@ -31,6 +31,7 @@ function ProductsContent() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Navbar />
+      <h1 className="sr-only">All products</h1>
       <ProductList />
        <Services />
       <Footer />

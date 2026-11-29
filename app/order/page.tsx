@@ -1514,16 +1514,16 @@ export default function OrderPage() {
 
   if (cart.length === 0) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
+      <div className="min-h-screen bg-mc-soft">
         <Navbar />
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
           <div className="text-center">
-            <ShoppingCart className="w-16 h-16 sm:w-24 sm:h-24 text-gray-300 mx-auto mb-4 sm:mb-6" />
-            <h1 className="text-2xl sm:text-3xl font-bold text-gray-800 mb-3 sm:mb-4">Your cart is empty</h1>
+            <div className="mx-auto mb-5 flex h-24 w-24 items-center justify-center rounded-full bg-mc-black sm:h-28 sm:w-28"><ShoppingCart className="h-11 w-11 text-white sm:h-12 sm:w-12" /></div>
+            <h1 className="font-display text-3xl sm:text-4xl uppercase text-mc-black mb-3 sm:mb-4">Your cart is empty</h1>
             <p className="text-gray-600 mb-6 sm:mb-8 text-sm sm:text-base">Add some items from our products to get started!</p>
             <Button
               onClick={() => router.push("/products")}
-              className="bg-zinc-900 hover:bg-zinc-800 text-white px-6 py-3 text-sm sm:text-base rounded-lg shadow-sm transition-colors"
+              className="h-12 bg-mc-red hover:bg-mc-red-dark text-white px-8 text-sm font-black uppercase tracking-wide rounded-lg transition-[background-color,transform] active:scale-[0.97]"
               aria-label="Browse products"
             >
               Browse Products
@@ -1536,15 +1536,31 @@ export default function OrderPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
+    <div className="min-h-screen bg-mc-soft pb-20 lg:pb-0">
       <Navbar />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         <div className="flex items-center justify-between mb-6 sm:mb-8 flex-wrap gap-4">
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900">Your Order</h1>
-          <div className="text-sm text-gray-600">
-            Region: <span className="font-semibold text-gray-900">India</span>
+          <h1 className="font-display text-3xl sm:text-4xl uppercase text-mc-black">Your Order</h1>
+          <div className="text-sm text-zinc-600">
+            Region: <span className="font-semibold text-mc-black">India</span>
           </div>
         </div>
+
+        <nav aria-label="Checkout steps" className="-mt-3 mb-6 flex items-center gap-1.5 overflow-x-auto scrollbar-hide sm:-mt-4 sm:mb-8">
+          {[
+            { n: 1, label: "Cart", href: "#checkout-cart" },
+            { n: 2, label: "Delivery", href: "#checkout-delivery" },
+            { n: 3, label: "Payment", href: "#checkout-payment" },
+          ].map((step, i) => (
+            <div key={step.n} className="flex shrink-0 items-center gap-1.5">
+              {i > 0 && <span aria-hidden className="h-0.5 w-3 bg-zinc-300 sm:w-10" />}
+              <a href={step.href} className="flex min-h-11 items-center gap-1.5 rounded-full px-0.5 text-xs sm:text-[13px] font-extrabold uppercase tracking-wide text-mc-black hover:text-mc-red">
+                <span className="flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-mc-black text-xs text-white">{step.n}</span>
+                {step.label}
+              </a>
+            </div>
+          ))}
+        </nav>
 
         {invalidCartItems.length > 0 && (
           <Card className="mb-6 border-zinc-200 bg-zinc-50 rounded-xl shadow-lg">
@@ -1592,15 +1608,15 @@ export default function OrderPage() {
         )}
 
         <div className="flex flex-col lg:flex-row gap-6 lg:gap-8">
-          <div className="flex-1 space-y-6">
+          <div className="flex-1 flex flex-col gap-6">
             {validCartItems.length > 0 && (
-              <Card className="border-0 shadow-lg rounded-2xl bg-white">
+              <Card id="checkout-cart" className="border-2 border-mc-line shadow-none rounded-xl bg-white scroll-mt-28">
                 <CardHeader>
-                  <CardTitle className="text-lg sm:text-xl lg:text-2xl font-bold text-gray-900">
+                  <CardTitle className="font-display text-xl sm:text-2xl uppercase text-mc-black">
                     Available Items
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-4 px-3 sm:px-6">
                   {validCartItems.map((item) => {
                     const itemPrice = getCurrencySpecificPrice(item.menuItem, item.selected_variant)
                     const variantName = item.selected_variant?.name || ''
@@ -1612,7 +1628,7 @@ export default function OrderPage() {
                     }
 
                     return (
-                      <div key={item.menuItem.id} className="border rounded-xl bg-gradient-to-r from-white to-gray-50 shadow-sm hover:shadow-md transition-shadow overflow-hidden">
+                      <div key={item.menuItem.id} className="border-2 border-mc-line rounded-xl bg-white overflow-hidden transition-colors hover:border-zinc-300">
                         <div className="block sm:hidden p-4 space-y-3">
                           <div className="flex gap-3">
                             <Image
@@ -1624,12 +1640,12 @@ export default function OrderPage() {
                               alt={itemName}
                               width={80}
                               height={80}
-                              className="rounded-lg object-cover w-20 h-20 flex-shrink-0 shadow-sm"
+                              className="rounded-lg object-cover w-20 h-20 flex-shrink-0 bg-mc-soft"
                             />
                             <div className="flex-1 min-w-0">
                               <h3 className="font-bold text-base text-gray-900 leading-tight truncate">{itemName}</h3>
                               {variantName && variantName !== 'Default' && (
-                                <span className="inline-block text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full font-medium mt-1">
+                                <span className="inline-block text-xs bg-mc-black text-white px-2 py-1 rounded-md font-bold mt-1">
                                   {variantName}
                                 </span>
                               )}
@@ -1648,27 +1664,27 @@ export default function OrderPage() {
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-mc-line">
                             <div className="flex items-center gap-2">
-                              <span className="text-sm text-gray-600 font-medium">Qty:</span>
-                              <div className="flex items-center bg-white rounded-lg border shadow-sm">
+                              <span className="hidden text-sm text-zinc-600 font-medium min-[400px]:inline">Qty:</span>
+                              <div className="flex items-center bg-white rounded-lg border-2 border-mc-line">
                                 <Button
                                   variant="ghost"
                                   size="sm"
                                   onClick={() => handleQuantityChange(item.menuItem.id, item.quantity - 1)}
-                                  className="p-1.5 hover:bg-gray-100 rounded-l-lg"
+                                  className="h-10 w-10 p-0 hover:bg-mc-soft rounded-l-md"
                                   aria-label="Decrease quantity"
                                 >
                                   <Minus className="w-3 h-3" />
                                 </Button>
-                                <span className="w-8 text-center font-semibold text-sm bg-gray-50 py-1.5">
+                                <span className="w-8 text-center font-black text-sm">
                                   {item.quantity}
                                 </span>
                                 <Button
                                   variant="ghost"
                                   size="sm"
                                   onClick={() => handleQuantityChange(item.menuItem.id, item.quantity + 1)}
-                                  className="p-1.5 hover:bg-gray-100 rounded-r-lg"
+                                  className="h-10 w-10 p-0 hover:bg-mc-soft rounded-r-md"
                                   aria-label="Increase quantity"
                                 >
                                   <Plus className="w-3 h-3" />
@@ -1676,9 +1692,9 @@ export default function OrderPage() {
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-2">
                               <div className="text-right">
-                                <p className="font-bold text-lg text-zinc-700">
+                                <p className="font-black text-lg text-mc-black">
                                   {formatPriceWithSmallDecimals(itemPrice * item.quantity, itemPrice * item.quantity, selectedCurrency, true, '#000')}
                                 </p>
                                 <p className="text-xs text-gray-500">total</p>
@@ -1687,7 +1703,7 @@ export default function OrderPage() {
                                 variant="outline"
                                 size="sm"
                                 onClick={() => handleQuantityChange(item.menuItem.id, 0)}
-                                className="text-red-500 hover:text-red-700 hover:bg-red-50 border-red-200 p-1.5 rounded-lg"
+                                className="h-10 w-10 p-0 text-mc-red hover:bg-red-50 border-2 border-mc-line rounded-lg"
                                 aria-label="Remove item"
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -1715,7 +1731,7 @@ export default function OrderPage() {
                             alt={itemName}
                             width={90}
                             height={90}
-                            className="rounded-xl object-cover w-24 h-24 shadow-sm flex-shrink-0"
+                            className="rounded-lg object-cover w-24 h-24 flex-shrink-0 bg-mc-soft"
                           />
                           <div className="flex-1 space-y-2">
                             <div className="flex items-start justify-between">
@@ -1723,7 +1739,7 @@ export default function OrderPage() {
                                 <h3 className="font-bold text-lg text-gray-900 leading-tight">{itemName}</h3>
                                 {variantName && variantName !== 'Default' && (
                                   <div className="flex items-center gap-2 mt-1">
-                                    <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full font-medium">
+                                    <span className="text-xs bg-mc-black text-white px-2 py-1 rounded-md font-bold">
                                       {variantName}
                                     </span>
                                   </div>
@@ -1751,24 +1767,24 @@ export default function OrderPage() {
                             <div className="flex items-center justify-between">
                               <div className="flex items-center gap-3">
                                 <span className="text-sm text-gray-600 font-medium">Quantity:</span>
-                                <div className="flex items-center gap-2 bg-white rounded-lg border shadow-sm">
+                                <div className="flex items-center bg-white rounded-lg border-2 border-mc-line">
                                   <Button
                                     variant="ghost"
                                     size="sm"
                                     onClick={() => handleQuantityChange(item.menuItem.id, item.quantity - 1)}
-                                    className="p-2 hover:bg-gray-100 rounded-l-lg"
+                                    className="h-10 w-10 p-0 hover:bg-mc-soft rounded-l-md"
                                     aria-label="Decrease quantity"
                                   >
                                     <Minus className="w-4 h-4" />
                                   </Button>
-                                  <span className="w-12 text-center font-semibold text-lg bg-gray-50 py-1">
+                                  <span className="w-10 text-center font-black text-base">
                                     {item.quantity}
                                   </span>
                                   <Button
                                     variant="ghost"
                                     size="sm"
                                     onClick={() => handleQuantityChange(item.menuItem.id, item.quantity + 1)}
-                                    className="p-2 hover:bg-gray-100 rounded-r-lg"
+                                    className="h-10 w-10 p-0 hover:bg-mc-soft rounded-r-md"
                                     aria-label="Increase quantity"
                                   >
                                     <Plus className="w-4 h-4" />
@@ -1778,7 +1794,7 @@ export default function OrderPage() {
 
                               <div className="flex items-center gap-4">
                                 <div className="text-right">
-                                  <p className="font-bold text-xl text-zinc-700">
+                                  <p className="font-black text-xl text-mc-black">
                                     {formatPriceWithSmallDecimals(itemPrice * item.quantity, itemPrice * item.quantity, selectedCurrency, true, '#000')}
                                   </p>
                                   <p className="text-sm text-gray-500">total</p>
@@ -1787,7 +1803,7 @@ export default function OrderPage() {
                                   variant="outline"
                                   size="sm"
                                   onClick={() => handleQuantityChange(item.menuItem.id, 0)}
-                                  className="text-red-500 hover:text-red-700 hover:bg-red-50 border-red-200 p-2 rounded-lg"
+                                  className="h-10 w-10 p-0 text-mc-red hover:bg-red-50 border-2 border-mc-line rounded-lg"
                                   aria-label="Remove item"
                                 >
                                   <Trash2 className="w-4 h-4" />
@@ -1813,13 +1829,13 @@ export default function OrderPage() {
             )}
 
             {invalidCartItems.length > 0 && (
-              <Card className="opacity-60 border-0 shadow-lg rounded-2xl bg-white">
+              <Card className="opacity-60 border-2 border-mc-line shadow-none rounded-xl bg-white scroll-mt-28">
                 <CardHeader>
-                  <CardTitle className="text-lg sm:text-xl lg:text-2xl font-bold text-gray-500">
+                  <CardTitle className="font-display text-xl sm:text-2xl uppercase text-zinc-500">
                     Unavailable in {selectedCurrency}
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-4 px-3 sm:px-6">
                   {invalidCartItems.map((item) => {
                     const itemName = item.menuItem.name
                     const variantName = item.selected_variant?.name || ''
@@ -1874,9 +1890,9 @@ export default function OrderPage() {
               </Card>
             )}
 
-            <Card className="border-0 shadow-lg rounded-2xl bg-white">
+            <Card id="checkout-payment" className="order-last border-2 border-mc-line shadow-none rounded-xl bg-white scroll-mt-28">
               <CardHeader>
-                <CardTitle className="text-lg sm:text-xl lg:text-2xl font-bold text-gray-900">
+                <CardTitle className="font-display text-xl sm:text-2xl uppercase text-mc-black">
                   Payment Method
                 </CardTitle>
               </CardHeader>
@@ -1892,7 +1908,7 @@ export default function OrderPage() {
                   <div 
                     onClick={() => setPaymentMethod('upi')}
                     className={`flex items-center gap-3 p-4 rounded-xl border transition-all cursor-pointer ${
-                      paymentMethod === 'upi' ? 'border-zinc-900 bg-zinc-50/80 ring-1 ring-zinc-900 shadow-sm' : 'border-gray-200 bg-white hover:border-gray-300'
+                      paymentMethod === 'upi' ? 'border-mc-black bg-white ring-2 ring-mc-black' : 'border-gray-200 bg-white hover:border-gray-300'
                     }`}
                   >
                     <RadioGroupItem value="upi" id="upi" />
@@ -1911,7 +1927,7 @@ export default function OrderPage() {
                       !IS_COD_ENABLED
                         ? 'border-gray-200 bg-gray-50/70 opacity-60 cursor-not-allowed select-none'
                         : paymentMethod === 'cod'
-                        ? 'border-zinc-900 bg-zinc-50/80 ring-1 ring-zinc-900 shadow-sm cursor-pointer'
+                        ? 'border-mc-black bg-white ring-2 ring-mc-black cursor-pointer'
                         : 'border-gray-200 bg-white hover:border-gray-300 cursor-pointer'
                     }`}
                   >
@@ -1951,11 +1967,11 @@ export default function OrderPage() {
               </CardContent>
             </Card>
 
-            <Card className="border-0 shadow-lg rounded-2xl bg-white">
+            <Card id="checkout-delivery" className="border-2 border-mc-line shadow-none rounded-xl bg-white scroll-mt-28">
               <CardHeader>
-                <CardTitle className="text-lg sm:text-xl lg:text-2xl font-bold text-gray-900">Customer Information</CardTitle>
+                <CardTitle className="font-display text-xl sm:text-2xl uppercase text-mc-black">Customer Information</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="space-y-4 px-3 sm:px-6">
                 {isAuthenticated && (
                   <div className="bg-green-50 p-3 rounded-lg">
                     <p className="text-sm text-green-700">
@@ -2023,8 +2039,8 @@ export default function OrderPage() {
                               onClick={() => selectSavedAddress(addr)}
                               className={`relative p-3 rounded-lg border-2 cursor-pointer transition-all ${
                                 selectedAddressId === addr.id
-                                  ? "border-zinc-900 bg-zinc-50"
-                                  : "border-gray-200 hover:border-gray-300 bg-white"
+                                  ? "border-mc-black bg-white ring-1 ring-mc-black"
+                                  : "border-mc-line hover:border-zinc-400 bg-white"
                               }`}
                             >
                               <div className="flex items-start justify-between gap-2">
@@ -2250,11 +2266,11 @@ export default function OrderPage() {
           </div>
 
           <div className="w-full lg:w-80 xl:w-96">
-            <Card className="sticky top-4 sm:top-6 border-0 shadow-lg rounded-2xl bg-white">
+            <Card className="sticky top-4 sm:top-6 border-2 border-mc-line shadow-none rounded-xl bg-white scroll-mt-28">
               <CardHeader>
-                <CardTitle className="text-lg sm:text-xl lg:text-2xl font-bold text-gray-900">Order Summary ({selectedCurrency})</CardTitle>
+                <CardTitle className="font-display text-xl sm:text-2xl uppercase text-mc-black">Order Summary ({selectedCurrency})</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="space-y-4 px-3 sm:px-6">
                 {validCartItems.length > 0 ? (
                   <>
                     <div className="space-y-3">
@@ -2263,10 +2279,10 @@ export default function OrderPage() {
                         const variantName = item.selected_variant?.name || ''
                         const itemName = item.menuItem.name
                         return (
-                          <div key={item.menuItem.id} className="flex justify-between items-start gap-2 p-3 bg-gray-50 rounded-lg">
+                          <div key={item.menuItem.id} className="flex justify-between items-start gap-2 p-3 bg-mc-soft rounded-lg">
                             <div className="flex-1">
                               <div className="flex items-center gap-2 mb-1">
-                                <span className="bg-zinc-100 text-zinc-900 text-xs font-bold px-2 py-1 rounded-full">
+                                <span className="bg-mc-black text-white text-xs font-black px-2 py-1 rounded-md">
                                   {item.quantity}x
                                 </span>
                                 <span className="font-semibold text-gray-900 text-sm leading-tight">
@@ -2461,7 +2477,7 @@ export default function OrderPage() {
                                   <Button
                                     onClick={handleApplyCoupon}
                                     disabled={!couponCode.trim() || isApplyingCoupon}
-                                    className="bg-zinc-900 hover:bg-zinc-800 text-white text-sm sm:text-base px-3 sm:px-4 rounded-lg"
+                                    className="h-10 bg-mc-black hover:bg-zinc-800 text-white text-sm font-bold uppercase tracking-wide px-4 rounded-lg"
                                     aria-label="Apply coupon"
                                   >
                                     {isApplyingCoupon ? "Applying..." : "Apply"}
@@ -2531,7 +2547,7 @@ export default function OrderPage() {
                         <Button
                           onClick={handleSubmitOrder}
                           disabled={loading || isProcessingPayment}
-                          className="w-full bg-zinc-900 hover:bg-zinc-800 text-white text-sm sm:text-base py-3 rounded-lg shadow-sm transition-colors"
+                          className="w-full h-auto min-h-[52px] bg-mc-red hover:bg-mc-red-dark text-white text-base font-black uppercase tracking-wide rounded-lg shadow-[0_10px_24px_-10px_rgba(229,9,20,.7)] transition-[background-color,transform] duration-150 active:scale-[0.98]"
                           aria-label="Place order"
                         >
                           {loading ? "Processing..." : isAuthenticated ? "Place Order" : "Login to Place Order"}
@@ -2540,7 +2556,7 @@ export default function OrderPage() {
                         <Button
                           onClick={handleSubmitOrder}
                           disabled={loading || isProcessingPayment}
-                          className="w-full bg-zinc-900 hover:bg-zinc-800 text-white text-sm sm:text-base py-3 rounded-lg shadow-sm transition-colors"
+                          className="w-full h-auto min-h-[52px] bg-mc-red hover:bg-mc-red-dark text-white text-base font-black uppercase tracking-wide rounded-lg shadow-[0_10px_24px_-10px_rgba(229,9,20,.7)] transition-[background-color,transform] duration-150 active:scale-[0.98]"
                           aria-label="Pay now"
                         >
                           {isProcessingPayment ? "Processing Payment..." :
@@ -2565,7 +2581,7 @@ export default function OrderPage() {
                       <Button
                         onClick={handleWhatsAppOrder}
                         variant="outline"
-                        className="w-full border-green-500 text-green-600 hover:bg-green-50 bg-transparent text-sm sm:text-base py-3 rounded-lg"
+                        className="w-full h-auto min-h-12 border-2 border-green-600 text-green-700 hover:bg-green-50 bg-white text-sm font-bold uppercase tracking-wide rounded-lg"
                         disabled={validCartItems.length === 0}
                         aria-label="Order via WhatsApp"
                       >
@@ -2585,7 +2601,7 @@ export default function OrderPage() {
                           toast.success('Cart cleared', { position: 'top-center' })
                         }}
                         variant="outline"
-                        className="w-full text-sm sm:text-base py-3 rounded-lg border-gray-300 hover:bg-gray-100"
+                        className="w-full h-auto min-h-12 text-sm font-bold rounded-lg border-2 border-mc-line hover:bg-mc-soft"
                         aria-label="Clear cart"
                       >
                         Clear Cart
@@ -2610,6 +2626,26 @@ export default function OrderPage() {
           </div>
         </div>
       </div>
+
+      {/* Mobile pay bar — same handler and disabled rule as the Pay button in the order summary */}
+      {validCartItems.length > 0 && (
+        <div className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-2 right-2 z-[101] flex items-center gap-3 rounded-xl border border-mc-line bg-white p-2 pl-4 shadow-[0_-10px_30px_-12px_rgba(0,0,0,.2)] lg:hidden">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-500">Total</p>
+            <p className="truncate text-lg font-black text-mc-black">
+              {formatPriceWithSmallDecimals(finalTotal, finalTotal, selectedCurrency, true, '#111111')}
+            </p>
+          </div>
+          <Button
+            onClick={handleSubmitOrder}
+            disabled={loading || isProcessingPayment}
+            className="ml-auto h-12 flex-1 rounded-lg bg-mc-red px-4 text-sm font-black uppercase tracking-wide text-white hover:bg-mc-red-dark active:scale-[0.97]"
+            aria-label={paymentMethod === "cod" && IS_COD_ENABLED ? "Place order" : "Pay now"}
+          >
+            {isProcessingPayment ? "Processing..." : loading ? "Processing..." : !isAuthenticated ? "Login to continue" : paymentMethod === "cod" && IS_COD_ENABLED ? "Place Order" : "Pay now"}
+          </Button>
+        </div>
+      )}
 
       <Footer />
     </div>

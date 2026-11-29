@@ -26,7 +26,7 @@ function CancellationPolicyContent() {
             Need to cancel your order? Learn about our cancellation process and refund timelines.
           </p>
           <Badge variant="outline" className="mt-4 bg-zinc-50 text-zinc-700 border-zinc-200">
-            Last updated: {new Date().toLocaleDateString()}
+            Last updated: 11 August 2026
           </Badge>
         </div>
 

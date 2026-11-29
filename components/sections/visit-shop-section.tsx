@@ -19,7 +19,7 @@ export default function VisitShopSection() {
     <section className="border-t border-zinc-100 bg-zinc-50 py-8 sm:py-12 lg:py-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
         <div className="mb-6 sm:mb-8">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-red-500 sm:mb-2 sm:text-xs">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-mc-red-dark sm:mb-2 sm:text-xs">
             Visit us
           </p>
           <h2 className="text-xl font-bold tracking-tight text-zinc-900 sm:text-2xl lg:text-4xl">
@@ -58,7 +58,7 @@ export default function VisitShopSection() {
             <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
               <Button
                 asChild
-                className="h-11 rounded-full bg-red-600 px-5 text-sm font-semibold hover:bg-red-700"
+                className="h-11 rounded-full bg-mc-red px-5 text-sm font-semibold text-white hover:bg-mc-red-dark"
               >
                 <a href={SITE_GOOGLE_MAPS_DIRECTIONS_URL} target="_blank" rel="noopener noreferrer">
                   <Navigation className="mr-2 h-4 w-4" />

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import Navbar from "@/components/ui/navbar"
+import AccountNav from "@/components/ui/account-nav"
 import { useLoginModal } from '@/lib/stores/useLoginModal'
 import Footer from "@/components/ui/footer"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -258,6 +259,7 @@ interface Order {
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([])
+  const [orderFilter, setOrderFilter] = useState<"all" | "active" | "delivered" | "cancelled">("all")
   const [returnRequests, setReturnRequests] = useState<ReturnRequestDetails[]>([])
   const [activeReturnModalOrder, setActiveReturnModalOrder] = useState<Order | null>(null)
   const [activeViewReturn, setActiveViewReturn] = useState<ReturnRequestDetails | null>(null)
@@ -489,9 +491,24 @@ export default function OrdersPage() {
     )
   }
 
+  const orderGroup = (status: string) => {
+    const s = (status || "").toLowerCase()
+    if (s === "delivered" || s === "completed") return "delivered"
+    if (s === "cancelled" || s === "cancel") return "cancelled"
+    return "active"
+  }
+  const filterTabs = [
+    { key: "all" as const, label: "All", count: orders.length },
+    { key: "active" as const, label: "Active", count: orders.filter((o) => orderGroup(o.status) === "active").length },
+    { key: "delivered" as const, label: "Delivered", count: orders.filter((o) => orderGroup(o.status) === "delivered").length },
+    { key: "cancelled" as const, label: "Cancelled", count: orders.filter((o) => orderGroup(o.status) === "cancelled").length },
+  ]
+  const visibleOrders = orderFilter === "all" ? orders : orders.filter((o) => orderGroup(o.status) === orderFilter)
+
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-mc-soft">
       <Navbar />
+      <AccountNav />
 
       {/* Hero Section */}
       {/* <section className="relative h-64 bg-black flex items-center justify-center">
@@ -511,10 +528,10 @@ export default function OrdersPage() {
 
       <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-8 lg:py-12">
         <div className="mb-6 sm:mb-8">
-          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-800 mb-2">
+          <h1 className="font-display text-3xl sm:text-4xl uppercase text-mc-black mb-2">
             {user?.name ? `${user.name}'s Orders` : 'Your Orders'}
-          </h2>
-          <p className="text-sm sm:text-base text-gray-600">Real-time updates on your orders</p>
+          </h1>
+          <p className="text-sm sm:text-base text-zinc-600">Real-time updates on your orders</p>
         </div>
 
         {error && (
@@ -530,14 +547,14 @@ export default function OrdersPage() {
         )}
 
         {orders.length === 0 && !error ? (
-          <Card>
+          <Card className="border-2 border-mc-line shadow-none rounded-xl">
             <CardContent className="text-center py-12">
-              <ShoppingBag className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-              <h3 className="text-xl font-semibold text-gray-800 mb-2">No orders yet</h3>
+              <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-mc-black"><ShoppingBag className="h-9 w-9 text-white" /></div>
+              <h3 className="font-display text-2xl uppercase text-mc-black mb-2">No orders yet</h3>
               <p className="text-gray-600 mb-4">You haven't placed any orders yet</p>
               <button
                 onClick={() => router.push("/products")}
-                className="bg-zinc-900 hover:bg-zinc-800 text-white px-6 py-3 rounded-lg font-medium transition-colors"
+                className="h-12 bg-mc-red hover:bg-mc-red-dark text-white px-8 rounded-lg text-sm font-black uppercase tracking-wide transition-[background-color,transform] active:scale-[0.97]"
               >
                 Start Shopping
               </button>
@@ -545,7 +562,29 @@ export default function OrdersPage() {
           </Card>
         ) : (
           <div className="space-y-4 sm:space-y-6">
-            {orders.map((order) => {
+            <div role="tablist" aria-label="Filter orders" className="-mt-2 flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
+              {filterTabs.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={orderFilter === t.key}
+                  onClick={() => setOrderFilter(t.key)}
+                  className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full border-2 px-4 text-[13px] font-extrabold uppercase tracking-wide transition-colors ${
+                    orderFilter === t.key ? "border-mc-black bg-mc-black text-white" : "border-mc-line bg-white text-mc-black hover:border-mc-black"
+                  }`}
+                >
+                  {t.label}
+                  <span className={`rounded-full px-1.5 text-[11px] ${orderFilter === t.key ? "bg-mc-yellow text-mc-black" : "bg-mc-soft text-zinc-600"}`}>{t.count}</span>
+                </button>
+              ))}
+            </div>
+            {visibleOrders.length === 0 && (
+              <div className="rounded-xl border-2 border-dashed border-mc-line bg-white p-8 text-center text-sm font-semibold text-zinc-600">
+                No {orderFilter} orders.
+              </div>
+            )}
+            {visibleOrders.map((order) => {
               const isCollapsible = isOrderCollapsible(order.status)
               const isExpanded = isOrderExpanded(order.id)
               const shouldShowContent = !isCollapsible || isExpanded
@@ -569,15 +608,15 @@ export default function OrdersPage() {
               const hasActiveOrderReturn = !!activeOrderReturn
 
               return (
-                <Card key={order.id} className="hover:shadow-lg transition-shadow overflow-hidden">
+                <Card key={order.id} className="border-2 border-mc-line shadow-none rounded-xl overflow-hidden bg-white transition-colors hover:border-zinc-300 animate-in fade-in slide-in-from-bottom-2 [animation-duration:350ms] motion-reduce:animate-none">
                   <CardHeader
-                    className={`p-4 sm:p-6 ${isCollapsible ? "cursor-pointer hover:bg-gray-50" : ""}`}
+                    className={`p-4 sm:p-6 ${isCollapsible ? "cursor-pointer hover:bg-mc-soft" : ""}`}
                     onClick={isCollapsible ? () => toggleOrderExpansion(order.id) : undefined}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                       <div className="flex items-center gap-3">
                         <div className="flex-1 min-w-0">
-                          <CardTitle className="text-base sm:text-lg lg:text-xl">Order {order.order_number}</CardTitle>
+                          <CardTitle className="font-display text-lg sm:text-xl uppercase text-mc-black">Order {order.order_number}</CardTitle>
                           <p className="text-xs sm:text-sm text-gray-600 mt-1 truncate">
                             Customer: <span className="font-medium">{order.customer_name}</span>
                           </p>
@@ -594,7 +633,7 @@ export default function OrdersPage() {
                       </div>
                       <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-4 flex-wrap">
                         <div className="text-left sm:text-right">
-                          <p className="font-bold text-base sm:text-lg lg:text-xl">
+                          <p className="font-black text-base sm:text-lg lg:text-xl text-mc-black">
                             {formatCurrency(order.final_total || order.total_amount, order.currency)}
                           </p>
                           <p className="text-xs sm:text-sm text-gray-500">
@@ -651,7 +690,7 @@ export default function OrdersPage() {
                                   e.stopPropagation()
                                   setActiveReturnModalOrder(order)
                                 }}
-                                className="bg-zinc-900 hover:bg-zinc-800 text-white font-semibold text-xs px-3 py-1.5 h-auto transition-colors gap-1.5 shadow-sm"
+                                className="min-h-10 bg-mc-black hover:bg-zinc-800 text-white font-bold uppercase tracking-wide text-xs px-3.5 h-auto rounded-lg transition-[background-color,transform] gap-1.5 active:scale-[0.97]"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
                                 Request Return
@@ -720,7 +759,7 @@ export default function OrdersPage() {
                                 href={order.tracking_url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center justify-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white px-3 py-1.5 rounded-lg transition-colors font-medium text-xs sm:text-sm w-fit"
+                                className="inline-flex min-h-10 items-center justify-center gap-2 bg-mc-black hover:bg-zinc-800 text-white px-4 rounded-lg transition-colors font-bold uppercase tracking-wide text-xs w-fit"
                               >
                                 <ExternalLink className="w-3 h-3 sm:w-4 sm:h-4" />
                                 <span className="whitespace-nowrap">Track Package</span>
@@ -734,7 +773,7 @@ export default function OrdersPage() {
 
                   {/* Order Items */}
                   <div className="space-y-3 sm:space-y-4 mb-4 sm:mb-6">
-                    <h4 className="font-semibold text-gray-800 text-base sm:text-lg">Order Items</h4>
+                    <h4 className="text-xs font-extrabold uppercase tracking-[0.08em] text-mc-black">Order Items</h4>
                     <div className="grid gap-2 sm:gap-3">
                       {order.items?.map((item) => {
                         const itemElig = isItemEligibleForReturn(item, activeReturnItemsForOrder)
@@ -748,7 +787,7 @@ export default function OrdersPage() {
                         )
 
                         return (
-                          <div key={item.id} className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 p-3 sm:p-4 bg-gradient-to-r from-gray-50 to-gray-100 rounded-lg sm:rounded-xl border shadow-sm hover:shadow-md transition-shadow">
+                          <div key={item.id} className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 p-3 sm:p-4 bg-white rounded-lg sm:rounded-xl border-2 border-mc-line shadow-sm hover:shadow-md transition-shadow">
                             {/* Product Image */}
                             <div className="flex-shrink-0 self-start sm:self-center">
                               {item.product_image_url ? (
@@ -757,7 +796,7 @@ export default function OrdersPage() {
                                   alt={item.menu_item_name}
                                   width={80}
                                   height={80}
-                                  className="w-14 h-14 sm:w-16 sm:h-16 lg:w-20 lg:h-20 object-cover rounded-lg shadow-sm"
+                                  className="w-14 h-14 sm:w-16 sm:h-16 lg:w-20 lg:h-20 object-cover rounded-lg bg-mc-soft"
                                 />
                               ) : (
                                 <div className="w-14 h-14 sm:w-16 sm:h-16 lg:w-20 lg:h-20 bg-zinc-100 border border-zinc-200 rounded-lg flex items-center justify-center">
@@ -787,7 +826,7 @@ export default function OrdersPage() {
                                   </div>
                                 </div>
                                 <div className="text-left sm:text-right sm:ml-4 mt-2 sm:mt-0 flex-shrink-0">
-                                  <p className="font-semibold text-base sm:text-lg lg:text-xl text-zinc-900">
+                                  <p className="font-black text-base sm:text-lg lg:text-xl text-mc-black">
                                     {formatCurrency(item.total_price, order.currency)}
                                   </p>
                                   <p className="text-xs text-gray-500">total</p>
@@ -846,7 +885,7 @@ export default function OrdersPage() {
                                             }}
                                             variant="outline"
                                             size="sm"
-                                            className="border-zinc-900 text-zinc-900 hover:bg-zinc-900 hover:text-white font-semibold text-xs py-1 px-2.5 h-auto transition-colors"
+                                            className="min-h-9 border-2 border-mc-black text-mc-black hover:bg-mc-black hover:text-white font-bold text-xs px-3 h-auto rounded-lg transition-colors"
                                           >
                                             <RotateCcw className="w-3 h-3 mr-1" />
                                             Request Return
@@ -874,9 +913,9 @@ export default function OrdersPage() {
                                               }}
                                               variant="outline"
                                               size="sm"
-                                              className="border-red-600 text-red-600 hover:bg-red-50 font-semibold text-xs py-1 px-2.5 h-auto transition-colors"
+                                              className="min-h-9 border-2 border-mc-red bg-mc-red text-white hover:bg-mc-red-dark hover:text-white font-bold text-xs px-3 h-auto rounded-lg transition-colors"
                                             >
-                                              <Star className="w-3 h-3 mr-1 fill-red-600 text-red-600" />
+                                              <Star className="w-3 h-3 mr-1 fill-white text-white" />
                                               Write a Review
                                             </Button>
                                           )
@@ -906,8 +945,8 @@ export default function OrdersPage() {
 
                   {/* Order Summary */}
                   <div className="border-t pt-3 sm:pt-4">
-                    <div className="bg-zinc-50 border border-zinc-200 rounded-lg p-3 sm:p-4">
-                      <h5 className="font-semibold text-gray-800 mb-3 text-sm sm:text-base">Order Summary</h5>
+                    <div className="bg-mc-soft border-2 border-mc-line rounded-lg p-3 sm:p-4">
+                      <h5 className="text-xs font-extrabold uppercase tracking-[0.08em] text-mc-black mb-3">Order Summary</h5>
                       <div className="space-y-2 text-xs sm:text-sm">
                         <div className="flex justify-between">
                           <span>Subtotal</span>
@@ -992,7 +1031,7 @@ export default function OrdersPage() {
                             <Button
                               onClick={() => setActiveReturnModalOrder(order)}
                               variant="outline"
-                              className="border-zinc-900 text-zinc-900 hover:bg-zinc-900 hover:text-white font-semibold text-xs py-1.5 px-3.5 h-auto transition-colors w-full sm:w-auto"
+                              className="min-h-10 border-2 border-mc-black text-mc-black hover:bg-mc-black hover:text-white font-bold uppercase tracking-wide text-xs px-4 h-auto rounded-lg transition-colors w-full sm:w-auto"
                             >
                               <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
                               Request Return

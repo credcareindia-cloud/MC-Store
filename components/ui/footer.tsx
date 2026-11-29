@@ -58,7 +58,7 @@ export default function Footer() {
   const instagramUrl = settings.social_instagram || SITE_INSTAGRAM_URL
 
   return (
-    <footer id="contact" className="relative bg-stone-900 text-zinc-100 border-t-4 border-red-600">
+    <footer id="contact" className="relative bg-mc-black text-zinc-100 border-t-[3px] border-mc-red">
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-red-600 to-transparent opacity-60" aria-hidden />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20 relative z-10">
@@ -79,7 +79,7 @@ export default function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Instagram"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800/50 text-zinc-400 hover:text-white hover:border-zinc-500 hover:bg-zinc-800 transition-colors"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-mc-red transition-colors"
               >
                 <Instagram className="h-[18px] w-[18px]" />
               </a>
@@ -88,7 +88,7 @@ export default function Footer() {
 
           {/* Shop */}
           <div className="xl:col-span-2">
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-zinc-500 mb-4">
+            <h2 className="font-display text-sm uppercase tracking-wide text-white mb-4">
               Shop
             </h2>
             <ul className="space-y-0.5">
@@ -96,9 +96,9 @@ export default function Footer() {
                 <li key={href}>
                   <Link
                     href={href}
-                    className="group inline-flex items-center gap-1.5 py-2 text-sm text-zinc-300 hover:text-white transition-colors"
+                    className="group inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-zinc-300 hover:text-white transition-colors"
                   >
-                    <ChevronRight className="h-3.5 w-3.5 text-zinc-600 group-hover:text-zinc-400 transition-colors" />
+                    <ChevronRight className="h-3.5 w-3.5 text-mc-red transition-transform group-hover:translate-x-0.5" />
                     {label}
                   </Link>
                 </li>
@@ -108,7 +108,7 @@ export default function Footer() {
 
           {/* Legal */}
           <div className="xl:col-span-2">
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-zinc-500 mb-4">
+            <h2 className="font-display text-sm uppercase tracking-wide text-white mb-4">
               Legal
             </h2>
             <ul className="space-y-0.5">
@@ -116,9 +116,9 @@ export default function Footer() {
                 <li key={href}>
                   <Link
                     href={href}
-                    className="group inline-flex items-center gap-1.5 py-2 text-sm text-zinc-300 hover:text-white transition-colors"
+                    className="group inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-zinc-300 hover:text-white transition-colors"
                   >
-                    <ChevronRight className="h-3.5 w-3.5 text-zinc-600 group-hover:text-zinc-400 transition-colors" />
+                    <ChevronRight className="h-3.5 w-3.5 text-mc-red transition-transform group-hover:translate-x-0.5" />
                     {label}
                   </Link>
                 </li>
@@ -128,12 +128,12 @@ export default function Footer() {
 
           {/* Contact */}
           <div className="sm:col-span-2 xl:col-span-3">
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-zinc-500 mb-4">
+            <h2 className="font-display text-sm uppercase tracking-wide text-white mb-4">
               Contact
             </h2>
             <ul className="space-y-4 text-sm text-zinc-300">
               <li className="flex gap-3">
-                <MapPin className="h-5 w-5 text-zinc-500 shrink-0 mt-0.5" />
+                <MapPin className="h-5 w-5 text-mc-yellow shrink-0 mt-0.5" />
                 <address className="not-italic text-zinc-400 leading-relaxed">
                   {SITE_ADDRESS_LINES.map((line) => (
                     <span key={line} className="block">
@@ -144,14 +144,14 @@ export default function Footer() {
                 </address>
               </li>
               <li className="flex items-center gap-3">
-                <Phone className="h-5 w-5 text-zinc-500 shrink-0" />
-                <a href={telHref} className="hover:text-white transition-colors">
+                <Phone className="h-5 w-5 text-mc-yellow shrink-0" />
+                <a href={telHref} className="inline-flex min-h-11 items-center hover:text-white transition-colors">
                   {phoneDisplay}
                 </a>
               </li>
               <li className="flex items-center gap-3">
-                <Mail className="h-5 w-5 text-zinc-500 shrink-0" />
-                <a href={`mailto:${displayEmail}`} className="hover:text-white transition-colors break-all">
+                <Mail className="h-5 w-5 text-mc-yellow shrink-0" />
+                <a href={`mailto:${displayEmail}`} className="inline-flex min-h-11 items-center hover:text-white transition-colors break-all">
                   {displayEmail}
                 </a>
               </li>
@@ -162,8 +162,8 @@ export default function Footer() {
         {/* Hours */}
         <div className="mt-12 pt-10 border-t border-zinc-800">
           <div className="flex items-center gap-2 mb-5">
-            <Clock className="h-4 w-4 text-zinc-500" />
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
+            <Clock className="h-4 w-4 text-mc-yellow" />
+            <h2 className="font-display text-sm uppercase tracking-wide text-white">
               Support hours
             </h2>
           </div>
@@ -171,9 +171,9 @@ export default function Footer() {
             {hours.map(({ days, time }) => (
               <div
                 key={days}
-                className="rounded-lg border border-zinc-800 bg-zinc-800/30 px-4 py-3 text-center sm:text-left"
+                className="rounded-lg border-l-[3px] border-mc-red bg-white/5 px-4 py-3 text-center sm:text-left"
               >
-                <p className="text-xs font-medium text-zinc-500 uppercase tracking-wide">{days}</p>
+                <p className="text-xs font-medium text-zinc-400 uppercase tracking-wide">{days}</p>
                 <p className="text-sm text-zinc-200 mt-1 font-medium">{time}</p>
               </div>
             ))}
@@ -182,22 +182,22 @@ export default function Footer() {
       </div>
 
       {/* Bottom bar */}
-      <div className="border-t border-zinc-800 bg-zinc-950">
+      <div className="border-t border-white/10 bg-black">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs sm:text-sm text-zinc-500 text-center sm:text-left">
+            <p className="text-xs sm:text-sm text-zinc-400 text-center sm:text-left">
               © {currentYear}{" "}
               <span className="text-zinc-400">{settings.restaurant_name}</span>
               . All rights reserved.
             </p>
             <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-6 gap-y-2 text-xs sm:text-sm">
-              <Link href="/privacy-policy" className="text-zinc-500 hover:text-white transition-colors">
+              <Link href="/privacy-policy" className="inline-flex min-h-11 items-center text-zinc-400 hover:text-white transition-colors">
                 Privacy
               </Link>
-              <Link href="/terms-of-service" className="text-zinc-500 hover:text-white transition-colors">
+              <Link href="/terms-of-service" className="inline-flex min-h-11 items-center text-zinc-400 hover:text-white transition-colors">
                 Terms
               </Link>
-              <Link href="/contact" className="text-zinc-500 hover:text-white transition-colors">
+              <Link href="/contact" className="inline-flex min-h-11 items-center text-zinc-400 hover:text-white transition-colors">
                 Help
               </Link>
             </div>

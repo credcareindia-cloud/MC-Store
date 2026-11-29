@@ -72,7 +72,7 @@ export default function AboutSection() {
       <div className="mx-auto max-w-7xl px-6 lg:px-10">
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-2 lg:gap-16">
           <div className="space-y-6 lg:space-y-8">
-            <p className="text-xs font-medium uppercase tracking-[0.24em] text-zinc-400">
+            <p className="text-xs font-medium uppercase tracking-[0.24em] text-zinc-600">
               About MotoCart
             </p>
 

@@ -27,4 +27,4 @@ export const sql = Object.assign(
 )
 
 // Re-export types for backward compatibility
-export type { MenuItem, Category, Order, Reservation, Variant, CartItem, CartState } from './types'
+export type { MenuItem, Category, Order, Variant, CartItem, CartState } from './types'

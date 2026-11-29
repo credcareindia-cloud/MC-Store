@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react"
+import { ChevronLeft, ChevronRight } from "lucide-react"
 import Link from "next/link"
 import Image from "next/image"
 
@@ -111,109 +112,178 @@ function extractSlidesFromBanners(banners: EcommerceBanner[]): CarouselSlide[] {
   return slides
 }
 
-function MobileCarouselSkeleton() {
+/* ===================== Pit Lane hero (Phase 2) =====================
+ * Same data as before: /api/ecommerce-banners (managed by the ERP). Field mapping:
+ *   eyebrow tag  ← metadata.badgeText || metadata.subtitle
+ *   headline     ← name            description ← notes
+ *   button       ← metadata.ctaText → website       sticker ← metadata.highlights[0]
+ */
+function HeroSkeleton() {
   return (
-    <section className="bg-white px-4 pt-3 pb-1 md:hidden">
-      <div className="overflow-hidden rounded-2xl ring-1 ring-black/[0.06]">
-        <div className="aspect-[2.15/1] w-full animate-pulse bg-gradient-to-br from-zinc-200 via-zinc-100 to-zinc-200" />
-        <div className="flex items-end justify-between gap-3 bg-zinc-100 px-3.5 py-3">
-          <div className="flex-1 space-y-2">
-            <div className="h-3.5 w-4/5 animate-pulse rounded bg-zinc-200" />
-            <div className="h-3.5 w-3/5 animate-pulse rounded bg-zinc-200" />
-          </div>
-          <div className="h-7 w-20 shrink-0 animate-pulse rounded-full bg-zinc-200" />
-        </div>
-      </div>
-      <div className="mt-3 flex justify-center gap-1.5">
-        <div className="h-1.5 w-5 animate-pulse rounded-full bg-zinc-300" />
-        <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-zinc-200" />
-        <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-zinc-200" />
-      </div>
+    <section className="mx-auto max-w-7xl px-3.5 pt-3 sm:px-6 sm:pt-5" aria-busy="true">
+      <div className="h-[460px] animate-pulse rounded-2xl bg-zinc-900 md:h-[clamp(420px,62vh,560px)]" />
     </section>
   )
 }
 
-function DesktopCarouselSkeleton() {
-  return (
-    <section className="relative hidden w-full overflow-hidden bg-zinc-950 md:block md:h-[calc(100dvh-var(--landing-header-height,5.75rem))] md:min-h-[480px] md:max-h-[920px]">
-      <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-zinc-900 via-zinc-800 to-zinc-900" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/70 via-black/30 to-transparent" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+function PitLaneHero({ slides }: { slides: CarouselSlide[] }) {
+  const [index, setIndex] = useState(0)
+  const [paused, setPaused] = useState(false)
+  const [reduced, setReduced] = useState(false)
+  const touchStartX = useRef<number | null>(null)
+  const count = slides.length
 
-      <div className="relative z-10 flex h-full flex-col justify-center">
-        <div className="mx-auto w-full max-w-7xl px-6 lg:px-10">
-          <div className="max-w-2xl space-y-4 md:space-y-6">
-            <div className="h-3 w-40 animate-pulse rounded-full bg-white/15 md:h-3.5 md:w-52" />
-            <div className="space-y-3">
-              <div className="h-10 w-full max-w-xl animate-pulse rounded-lg bg-white/15 md:h-12" />
-              <div className="h-10 w-4/5 max-w-lg animate-pulse rounded-lg bg-white/12 md:h-12" />
-            </div>
-            <div className="space-y-2">
-              <div className="h-4 w-full max-w-xl animate-pulse rounded bg-white/10" />
-              <div className="h-4 w-5/6 max-w-lg animate-pulse rounded bg-white/10" />
-            </div>
-            <div className="pt-2">
-              <div className="h-11 w-36 animate-pulse rounded-full bg-white/15 md:w-40" />
-            </div>
-          </div>
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)")
+    setReduced(mq.matches)
+    const on = () => setReduced(mq.matches)
+    mq.addEventListener?.("change", on)
+    return () => mq.removeEventListener?.("change", on)
+  }, [])
+
+  const go = useCallback((i: number) => setIndex(((i % count) + count) % count), [count])
+
+  // Autoplay every 6 s; paused on hover/focus and off for reduced-motion visitors.
+  useEffect(() => {
+    if (count <= 1 || paused || reduced) return
+    const t = setTimeout(() => go(index + 1), 6000)
+    return () => clearTimeout(t)
+  }, [index, count, paused, reduced, go])
+
+  const slide = slides[index]
+  const meta = slide.metadata || {}
+  const eyebrow = meta.badgeText || meta.subtitle
+  const sticker = meta.highlights?.[0]
+  // ERP links that are not a path or http(s) URL (e.g. "sdf") behave like an empty link instead of a broken one
+  const href = slide.website && /^(\/|https?:\/\/)/.test(slide.website.trim()) ? slide.website.trim() : "/products"
+
+  return (
+    <section className="mx-auto max-w-7xl px-3.5 pt-3 sm:px-6 sm:pt-5" aria-roledescription="carousel" aria-label="Featured offers">
+      <div
+        className="group relative h-[460px] overflow-hidden rounded-2xl bg-mc-black text-white md:h-[clamp(420px,62vh,560px)]"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onFocus={() => setPaused(true)}
+        onBlur={() => setPaused(false)}
+        onTouchStart={(e) => (touchStartX.current = e.touches[0].clientX)}
+        onTouchEnd={(e) => {
+          if (touchStartX.current === null) return
+          const diff = touchStartX.current - e.changedTouches[0].clientX
+          if (diff > 40) go(index + 1)
+          else if (diff < -40) go(index - 1)
+          touchStartX.current = null
+        }}
+      >
+        {/* Photos: crossfade. Mobile = top area; desktop = right side behind a slanted edge. */}
+        <div className="absolute inset-x-0 top-0 h-[58%] md:inset-y-0 md:left-auto md:right-0 md:h-full md:w-[60%] md:[clip-path:polygon(18%_0,100%_0,100%_100%,0_100%)]">
+          {slides.map((s, i) => (
+            <Image
+              key={s.slideId}
+              src={s.imageUrl}
+              alt={i === index ? s.name || "Promo banner" : ""}
+              fill
+              priority={i === 0}
+              sizes="(max-width: 768px) 100vw, 60vw"
+              className={`object-cover object-center transition-opacity duration-500 ${i === index ? "opacity-100" : "opacity-0"}`}
+            />
+          ))}
+          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-mc-black md:bg-gradient-to-r md:from-mc-black/40 md:via-transparent md:to-transparent" />
         </div>
-      </div>
 
-      <div className="absolute bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 md:bottom-8">
-        <div className="h-1.5 w-8 animate-pulse rounded-full bg-white/40" />
-        <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-white/20" />
-        <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-white/20" />
-      </div>
-    </section>
-  )
-}
-
-function CarouselDots({
-  slides,
-  currentIndex,
-  onSelect,
-  variant = "mobile",
-}: {
-  slides: CarouselSlide[]
-  currentIndex: number
-  onSelect: (index: number) => void
-  variant?: "mobile" | "desktop"
-}) {
-  if (slides.length <= 1) return null
-
-  const isMobile = variant === "mobile"
-
-  return (
-    <div
-      className={
-        isMobile
-          ? "mt-3 flex items-center justify-center gap-1.5"
-          : "absolute bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 md:bottom-8"
-      }
-    >
-      {slides.map((slide, idx) => (
-        <button
-          key={slide.slideId}
-          type="button"
-          onClick={() => onSelect(idx)}
-          aria-label={`Go to slide ${idx + 1}`}
-          className={`rounded-full transition-all duration-300 ${
-            isMobile
-              ? `h-1.5 ${idx === currentIndex ? "w-5 bg-zinc-800" : "w-1.5 bg-zinc-300"}`
-              : `h-1.5 ${idx === currentIndex ? "w-8 bg-white" : "w-1.5 bg-white/40 hover:bg-white/70"}`
-          }`}
+        {/* Red race stripes along the slanted edge (decorative) */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 hidden w-[16%] md:block md:left-[39%]"
+          style={{
+            background:
+              "repeating-linear-gradient(-60deg,transparent 0 26px,rgba(229,9,20,.95) 26px 42px,transparent 42px 58px,rgba(229,9,20,.45) 58px 64px)",
+            clipPath: "polygon(55% 0,100% 0,45% 100%,0 100%)",
+          }}
         />
-      ))}
-    </div>
+
+        {sticker && (
+          <div
+            key={`st-${slide.slideId}`}
+            className="absolute left-4 top-4 z-20 flex h-20 w-20 -rotate-12 items-center justify-center rounded-full bg-mc-yellow p-2 text-center text-[13px] font-black uppercase leading-tight text-mc-black shadow-xl animate-in zoom-in-50 spin-in-12 fill-mode-both delay-500 duration-500 md:left-auto md:right-8 md:top-7 md:h-28 md:w-28 md:text-base motion-reduce:animate-none"
+          >
+            {sticker}
+          </div>
+        )}
+
+        {/* Copy: re-mounts per slide so the staggered entrance replays */}
+        <div
+          key={`tx-${slide.slideId}`}
+          className="absolute inset-x-0 bottom-0 z-10 p-5 pb-14 md:inset-y-0 md:right-auto md:flex md:w-[46%] md:flex-col md:justify-center md:p-12 md:pb-12 lg:p-14"
+        >
+          {eyebrow && (
+            <span className="mb-3 inline-block w-fit -skew-x-12 bg-mc-yellow px-2.5 py-1 text-[11px] font-black uppercase tracking-[0.1em] text-mc-black animate-in fade-in slide-in-from-left-4 fill-mode-both delay-100 duration-500 md:text-xs motion-reduce:animate-none">
+              <span className="inline-block skew-x-12">{eyebrow}</span>
+            </span>
+          )}
+          <h2 className="line-clamp-3 font-display text-[34px] uppercase leading-[0.92] animate-in fade-in slide-in-from-bottom-6 fill-mode-both delay-200 duration-700 sm:text-[42px] md:text-5xl lg:text-[64px] motion-reduce:animate-none">
+            {slide.name}
+          </h2>
+          {slide.notes && (
+            <p className="mt-3 line-clamp-2 max-w-sm text-sm text-zinc-300 animate-in fade-in slide-in-from-bottom-3 fill-mode-both delay-300 duration-500 md:mt-5 md:line-clamp-3 md:text-base motion-reduce:animate-none">
+              {slide.notes}
+            </p>
+          )}
+          <Link
+            href={href}
+            className="group/cta relative mt-4 inline-flex h-12 w-fit items-center gap-2 overflow-hidden rounded-md bg-mc-red px-6 text-sm font-black uppercase tracking-wide text-white transition-[background-color,transform] duration-150 animate-in fade-in slide-in-from-bottom-3 fill-mode-both delay-500 [animation-duration:500ms] hover:bg-mc-red-dark active:scale-[0.97] md:mt-7 md:h-[52px] md:text-[15px] motion-reduce:animate-none"
+          >
+            {meta.ctaText || "Shop Now"}
+            <ChevronRight className="h-4 w-4 transition-transform group-hover/cta:translate-x-1" />
+          </Link>
+        </div>
+
+        {/* Progress dots: active one fills over the 6 s autoplay */}
+        {count > 1 && (
+          <div className="absolute bottom-3 left-5 z-20 flex gap-1 md:bottom-6 md:left-12 lg:left-14" role="tablist" aria-label="Choose slide">
+            {slides.map((s, i) => (
+              <button
+                key={s.slideId}
+                type="button"
+                role="tab"
+                aria-selected={i === index}
+                aria-label={`Slide ${i + 1} of ${count}`}
+                onClick={() => go(i)}
+                className="flex h-11 w-9 items-center"
+              >
+                <span className="relative block h-[3px] w-full overflow-hidden rounded-full bg-white/30">
+                  {i === index && (
+                    <span
+                      key={`p-${index}-${paused}`}
+                      className={`absolute inset-0 origin-left bg-white ${reduced ? "" : "animate-[mc-progress_6s_linear_forwards]"}`}
+                      style={{ animationPlayState: paused ? "paused" : "running" }}
+                    />
+                  )}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {count > 1 && (
+          <div className="absolute bottom-5 right-5 z-20 hidden gap-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 md:flex">
+            <button type="button" onClick={() => go(index - 1)} aria-label="Previous slide" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 backdrop-blur hover:bg-mc-red">
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <button type="button" onClick={() => go(index + 1)} aria-label="Next slide" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 backdrop-blur hover:bg-mc-red">
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
   )
 }
 
 export default function EcommerceHeroCarousel() {
   const [banners, setBanners] = useState<EcommerceBanner[]>([])
-  const [currentIndex, setCurrentIndex] = useState(0)
   const [loading, setLoading] = useState(true)
-  const touchStartX = useRef<number | null>(null)
 
+  // Unchanged: banners come from the ERP via /api/ecommerce-banners, with the same fallbacks.
   useEffect(() => {
     async function fetchBanners() {
       try {
@@ -240,173 +310,7 @@ export default function EcommerceHeroCarousel() {
 
   const slides = useMemo(() => extractSlidesFromBanners(banners), [banners])
 
-  const nextSlide = useCallback(() => {
-    if (slides.length === 0) return
-    setCurrentIndex((prev) => (prev + 1) % slides.length)
-  }, [slides.length])
-
-  const prevSlide = useCallback(() => {
-    if (slides.length === 0) return
-    setCurrentIndex((prev) => (prev - 1 + slides.length) % slides.length)
-  }, [slides.length])
-
-  useEffect(() => {
-    if (slides.length <= 1) return
-    const interval = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % slides.length)
-    }, 5000)
-    return () => clearInterval(interval)
-  }, [slides.length])
-
-  const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX
-  }
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX.current === null) return
-    const touchEndX = e.changedTouches[0].clientX
-    const diff = touchStartX.current - touchEndX
-    if (diff > 40) nextSlide()
-    else if (diff < -40) prevSlide()
-    touchStartX.current = null
-  }
-
-  if (loading) {
-    return (
-      <>
-        <MobileCarouselSkeleton />
-        <DesktopCarouselSkeleton />
-      </>
-    )
-  }
-
+  if (loading) return <HeroSkeleton />
   if (slides.length === 0) return null
-
-  const activeSlide = slides[currentIndex]
-  const meta = activeSlide.metadata || {}
-
-  return (
-    <>
-      {/* Mobile: app-style promo card carousel */}
-      <section className="bg-white px-4 pt-3 pb-1 md:hidden">
-        <div
-          className="overflow-hidden rounded-2xl shadow-[0_2px_12px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.06]"
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
-        >
-          <div
-            className="flex transition-transform duration-500 ease-out"
-            style={{ transform: `translateX(-${currentIndex * 100}%)` }}
-          >
-            {slides.map((slide, index) => {
-              const slideMeta = slide.metadata || {}
-              return (
-                <article
-                  key={slide.slideId}
-                  className="relative aspect-[2.15/1] w-full shrink-0 overflow-hidden bg-zinc-100"
-                >
-                  <Image
-                    src={slide.imageUrl}
-                    alt={slide.name || "Promo banner"}
-                    fill
-                    priority={index === 0}
-                    sizes="(max-width: 768px) 100vw, 0px"
-                    className="object-cover object-center"
-                  />
-
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
-
-                  <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3.5">
-                    <h2 className="line-clamp-2 flex-1 text-sm font-bold leading-tight text-white">
-                      {slide.name}
-                    </h2>
-                    <Link
-                      href={slide.website || "/products"}
-                      className="shrink-0"
-                    >
-                      <span className="inline-flex items-center justify-center rounded-full bg-red-600 px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm transition-colors hover:bg-red-500 active:bg-red-700">
-                        {slideMeta.ctaText || "Shop Now"}
-                      </span>
-                    </Link>
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-        </div>
-
-        <CarouselDots
-          slides={slides}
-          currentIndex={currentIndex}
-          onSelect={setCurrentIndex}
-          variant="mobile"
-        />
-      </section>
-
-      {/* Desktop: full-height hero */}
-      <section
-        className="relative hidden w-full overflow-hidden bg-zinc-950 md:block md:h-[calc(100dvh-var(--landing-header-height,5.75rem))] md:min-h-[480px] md:max-h-[920px]"
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-      >
-        {slides.map((slide, index) => (
-          <div
-            key={slide.slideId}
-            className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
-              index === currentIndex ? "opacity-100" : "opacity-0"
-            }`}
-          >
-            <Image
-              src={slide.imageUrl}
-              alt={slide.name || "Hero banner"}
-              fill
-              priority={index === 0}
-              sizes="100vw"
-              className="object-cover object-[center_35%] lg:object-center"
-            />
-          </div>
-        ))}
-
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/75 via-black/35 to-transparent" />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-transparent" />
-
-        <div className="relative z-10 flex h-full flex-col justify-center">
-          <div className="mx-auto w-full max-w-7xl px-6 lg:px-10">
-            <div className="max-w-2xl space-y-4 md:space-y-6">
-              {meta.subtitle && (
-                <p className="text-xs font-medium uppercase tracking-[0.22em] text-amber-200/90 md:text-sm">
-                  {meta.subtitle}
-                </p>
-              )}
-
-              <h1 className="text-4xl font-semibold uppercase leading-[1.06] tracking-tight text-white md:text-5xl lg:text-[4.25rem]">
-                {activeSlide.name}
-              </h1>
-
-              {activeSlide.notes && (
-                <p className="max-w-xl text-base leading-relaxed text-white/90 md:text-lg">
-                  {activeSlide.notes}
-                </p>
-              )}
-
-              <div className="pt-2">
-                <Link href={activeSlide.website || "/products"}>
-                  <span className="inline-flex items-center justify-center rounded-full border border-amber-400/90 bg-black/20 px-8 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-white backdrop-blur-sm transition-all hover:border-amber-300 hover:bg-amber-400/10">
-                    {meta.ctaText || "Shop Now"}
-                  </span>
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <CarouselDots
-          slides={slides}
-          currentIndex={currentIndex}
-          onSelect={setCurrentIndex}
-          variant="desktop"
-        />
-      </section>
-    </>
-  )
+  return <PitLaneHero slides={slides} />
 }

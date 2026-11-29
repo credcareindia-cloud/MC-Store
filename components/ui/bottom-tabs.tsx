@@ -35,10 +35,10 @@ export default function BottomTabs() {
   }
 
   const tabButtonClass = (active: boolean) =>
-    `relative flex min-w-[52px] flex-col items-center rounded-full px-3 py-1.5 transition-all duration-300 ${
+    `relative flex min-h-11 min-w-[52px] flex-col items-center justify-center rounded-lg px-3 py-1 transition-colors duration-200 ${
       active
-        ? "bg-white/75 text-red-600 shadow-[0_2px_12px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)]"
-        : "text-zinc-600 hover:bg-white/40 hover:text-zinc-900"
+        ? "text-mc-black before:absolute before:-top-2 before:h-[3px] before:w-7 before:rounded-full before:bg-mc-red"
+        : "text-zinc-500 hover:text-mc-black"
     }`
 
   return (
@@ -54,7 +54,7 @@ export default function BottomTabs() {
           </div>
 
           <nav
-            className="flex w-full items-end justify-between gap-1 rounded-full border border-white/50 bg-white/45 px-3 py-2 shadow-[0_10px_40px_rgba(0,0,0,0.14),inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-2xl backdrop-saturate-150"
+            className="flex w-full items-end justify-between gap-1 rounded-2xl border border-mc-line bg-white px-3 py-2 shadow-[0_10px_30px_rgba(0,0,0,0.16)]"
             aria-label="Mobile navigation"
           >
           {navItems.map((item) => {
@@ -70,7 +70,7 @@ export default function BottomTabs() {
                   <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_6px_20px_rgba(37,211,102,0.45)] transition-transform active:scale-95">
                     <WhatsAppIcon className="h-6 w-6" />
                   </span>
-                  <span className="mt-1 text-[10px] font-semibold text-[#25D366]">Chat</span>
+                  <span className="mt-1 text-[11px] font-bold text-green-800">Chat</span>
                 </button>
               )
             }
@@ -86,7 +86,7 @@ export default function BottomTabs() {
                           aria-label="Account menu"
                         >
                           <User size={19} strokeWidth={2.25} />
-                          <span className="mt-0.5 text-[10px] font-semibold">My</span>
+                          <span className="mt-0.5 text-[11px] font-bold">My</span>
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="mb-3 w-64 border-0 p-0 shadow-2xl bg-white rounded-lg">
@@ -145,7 +145,7 @@ export default function BottomTabs() {
                       aria-label="Login"
                     >
                       <User size={19} strokeWidth={2.25} />
-                      <span className="mt-0.5 text-[10px] font-semibold">Login</span>
+                      <span className="mt-0.5 text-[11px] font-bold">Login</span>
                     </button>
                   )}
                 </div>
@@ -159,12 +159,12 @@ export default function BottomTabs() {
                 <div className="relative">
                   <Icon size={19} strokeWidth={item.isActive ? 2.5 : 2.25} />
                   {item.badge ? (
-                    <div className="absolute -right-2.5 -top-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full border border-white/80 bg-red-500 px-1 text-[9px] font-bold text-white">
+                    <div className="absolute -right-2.5 -top-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-mc-yellow px-1 text-[11px] font-extrabold text-mc-black">
                       {item.badge > 99 ? "99+" : item.badge}
                     </div>
                   ) : null}
                 </div>
-                <span className="mt-0.5 text-[10px] font-semibold">{item.label}</span>
+                <span className="mt-0.5 text-[11px] font-bold">{item.label}</span>
               </Link>
             )
           })}

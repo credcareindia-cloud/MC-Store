@@ -112,14 +112,14 @@ export default function ContactPage() {
                     <a href={SITE_PHONE_E164} className="block text-xl font-extrabold text-red-400 hover:text-red-300 transition-colors">
                       {SITE_PHONE_DISPLAY}
                     </a>
-                    <p className="text-xs text-zinc-500">Mon - Sat: 9:00 AM - 8:00 PM</p>
+                    <p className="text-xs text-zinc-400">Mon - Sat: 9:00 AM - 8:00 PM</p>
                   </div>
                 </div>
 
                 <div className="pt-6">
                   <Button
                     onClick={handleWhatsAppContact}
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider py-3 rounded-xl flex items-center justify-center gap-2 shadow-md transition-all"
+                    className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs uppercase tracking-wider py-3 rounded-xl flex items-center justify-center gap-2 shadow-md transition-all"
                   >
                     <MessageCircle className="w-4 h-4 fill-white" />
                     <span>Chat on WhatsApp</span>
@@ -167,7 +167,7 @@ export default function ContactPage() {
                     <a href={`mailto:${SITE_CONTACT_EMAIL}`} className="text-sm sm:text-base font-bold text-zinc-200 hover:text-red-400 transition-colors break-all">
                       {SITE_CONTACT_EMAIL}
                     </a>
-                    <p className="text-xs text-zinc-500 mt-1">We respond within 24 business hours</p>
+                    <p className="text-xs text-zinc-400 mt-1">We respond within 24 business hours</p>
                   </div>
                 </div>
 
@@ -176,11 +176,11 @@ export default function ContactPage() {
                   <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-3">Connect On Social Media</p>
                   <div className="flex space-x-3">
                     {settings.social_facebook && (
-                      <a href={settings.social_facebook} target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-xl bg-zinc-800 hover:bg-red-600 hover:text-white text-zinc-300 flex items-center justify-center transition-all">
+                      <a href={settings.social_facebook} target="_blank" rel="noopener noreferrer" aria-label="MotoCart on Facebook" className="w-10 h-10 rounded-xl bg-zinc-800 hover:bg-red-600 hover:text-white text-zinc-300 flex items-center justify-center transition-all">
                         <Facebook className="w-5 h-5" />
                       </a>
                     )}
-                    <a href={instagramUrl} target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-xl bg-zinc-800 hover:bg-red-600 hover:text-white text-zinc-300 flex items-center justify-center transition-all">
+                    <a href={instagramUrl} target="_blank" rel="noopener noreferrer" aria-label="MotoCart on Instagram" className="w-10 h-10 rounded-xl bg-zinc-800 hover:bg-red-600 hover:text-white text-zinc-300 flex items-center justify-center transition-all">
                       <Instagram className="w-5 h-5" />
                     </a>
                   </div>

@@ -64,20 +64,6 @@ export interface Order {
   updated_at: string
 }
 
-export interface Reservation {
-  id: number
-  user_id: string
-  name: string
-  email: string
-  phone: string
-  party_size: number
-  date: string
-  time: string
-  special_requests?: string
-  status: string
-  created_at: string
-}
-
 // Cart-specific types
 export interface CartItem {
   menuItem: MenuItem

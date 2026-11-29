@@ -25,7 +25,7 @@ function ShippingPolicyContent() {
             Shipping within India — processing times, couriers, and delivery expectations.
           </p>
           <Badge variant="outline" className="mt-4 bg-zinc-50 text-zinc-700 border-zinc-200">
-            Last updated: {new Date().toLocaleDateString()}
+            Last updated: 11 August 2026
           </Badge>
         </div>
 
@@ -119,7 +119,7 @@ function ShippingPolicyContent() {
                     <Badge className="bg-green-100 text-green-800 border border-green-200">FREE</Badge>
                   </div>
                   <p className="text-green-700 text-sm mb-2">On all orders above ₹10,000</p>
-                  <p className="text-xs text-green-600">Applicable across India</p>
+                  <p className="text-xs text-green-700">Applicable across India</p>
                 </div>
 
                 

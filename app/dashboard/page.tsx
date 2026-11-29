@@ -6,6 +6,7 @@ import { useEffect, useState } from "react"
 import { useAuth } from "@/lib/contexts/auth-context"
 import { useRouter } from "next/navigation"
 import Navbar from "@/components/ui/navbar"
+import AccountNav from "@/components/ui/account-nav"
 import Footer from "@/components/ui/footer"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -143,16 +144,17 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-mc-soft">
       <Navbar />
+      <AccountNav />
 
       <div className="max-w-6xl mx-auto px-4 py-8">
         {/* Profile Header */}
         <div className="mb-8">
-          <div className="bg-white rounded-xl shadow-lg p-8">
+          <div className="relative overflow-hidden rounded-xl bg-mc-black p-6 text-white sm:p-8">
             <div className="flex flex-col md:flex-row items-start md:items-center gap-6">
               <div className="flex-shrink-0">
-                <div className="w-24 h-24 bg-gradient-to-br from-orange-400 to-yellow-500 rounded-full flex items-center justify-center shadow-lg">
+                <div className="w-20 h-20 sm:w-24 sm:h-24 bg-mc-red rounded-full flex items-center justify-center ring-4 ring-white/10">
                   <User className="w-12 h-12 text-white" />
                 </div>
               </div>
@@ -160,17 +162,17 @@ export default function DashboardPage() {
               <div className="flex-1">
                 <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-4">
                   <div>
-                    <h1 className="text-3xl font-bold text-gray-800 mb-2">
+                    <h1 className="font-display text-3xl sm:text-4xl uppercase text-white mb-2">
                       {user?.name || "User"}
                     </h1>
-                    <div className="flex items-center gap-2 text-gray-600 mb-2">
+                    <div className="flex items-center gap-2 text-zinc-400 mb-2">
                       <Mail className="w-4 h-4" />
                       <span>{user?.email}</span>
                     </div>
                   </div>
                 </div>
 
-                <p className="text-gray-600">
+                <p className="text-zinc-400">
                   Welcome to your profile dashboard! Here you can view your account details.
                 </p>
               </div>
@@ -180,42 +182,42 @@ export default function DashboardPage() {
 
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <Card className="hover:shadow-lg transition-shadow">
+          <Card className="border-2 border-mc-line shadow-none rounded-xl bg-white">
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Total Orders</p>
-                  <p className="text-3xl font-bold text-gray-800">{totalOrders}</p>
+                  <p className="font-display text-3xl text-mc-black">{totalOrders}</p>
                   <p className="text-xs text-gray-500 mt-1">All time orders</p>
                 </div>
-                <div className="w-12 h-12 bg-amber-100 rounded-full flex items-center justify-center">
-                  <ShoppingBag className="w-6 h-6 text-amber-600" />
+                <div className="w-12 h-12 bg-mc-yellow rounded-full flex items-center justify-center">
+                  <ShoppingBag className="w-6 h-6 text-mc-black" />
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="hover:shadow-lg transition-shadow">
+          <Card className="border-2 border-mc-line shadow-none rounded-xl bg-white">
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Member Since</p>
-                  <p className="text-3xl font-bold text-gray-800">{getMemberSinceYear()}</p>
+                  <p className="font-display text-3xl text-mc-black">{getMemberSinceYear()}</p>
                   <p className="text-xs text-gray-500 mt-1">Year joined</p>
                 </div>
-                <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
-                  <CalendarDays className="w-6 h-6 text-blue-600" />
+                <div className="w-12 h-12 bg-mc-black rounded-full flex items-center justify-center">
+                  <CalendarDays className="w-6 h-6 text-white" />
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="hover:shadow-lg transition-shadow">
+          <Card className="border-2 border-mc-line shadow-none rounded-xl bg-white">
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Account Status</p>
-                  <p className="text-lg font-bold text-green-600">Active</p>
+                  <p className="text-lg font-bold text-green-700">Active</p>
                   <p className="text-xs text-gray-500 mt-1">
                     {user?.isVerified ? "Verified" : "Pending verification"}
                   </p>
@@ -230,9 +232,9 @@ export default function DashboardPage() {
 
         {/* Recent Orders */}
         <div className="grid grid-cols-1 gap-8">
-          <Card>
+          <Card className="border-2 border-mc-line shadow-none rounded-xl bg-white">
             <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-xl font-semibold">Recent Orders</CardTitle>
+              <CardTitle className="font-display text-xl sm:text-2xl uppercase text-mc-black">Recent Orders</CardTitle>
               <Link href="/orders">
                 <Button variant="outline" size="sm" className="flex items-center gap-2">
                   <ShoppingBag className="w-4 h-4" />
@@ -249,7 +251,7 @@ export default function DashboardPage() {
                   <h3 className="text-lg font-medium text-gray-900 mb-2">No orders yet</h3>
                   <p className="text-gray-500 mb-6">Start shopping to see your orders here</p>
                   <Link href="/products">
-                    <Button className="bg-amber-500 hover:bg-amber-600 text-black font-medium">
+                    <Button className="h-11 bg-mc-red hover:bg-mc-red-dark text-white font-black uppercase tracking-wide">
                       Browse Products
                     </Button>
                   </Link>
@@ -257,10 +259,10 @@ export default function DashboardPage() {
               ) : (
                 <div className="space-y-4">
                   {orders.map((order) => (
-                    <div key={order.id} className="border border-gray-200 rounded-lg p-6 hover:shadow-md transition-shadow">
+                    <div key={order.id} className="border-2 border-mc-line rounded-xl p-4 sm:p-6 transition-colors hover:border-zinc-300">
                       <div className="flex items-center justify-between mb-4">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-lg font-semibold text-gray-800">Order #{order.id}</span>
+                          <span className="font-display text-lg uppercase text-mc-black">Order #{order.id}</span>
 
                           {/* Payment Status Badge */}
                           <Badge className={`text-xs px-2.5 py-0.5 font-medium ${
@@ -278,8 +280,8 @@ export default function DashboardPage() {
                           </Badge>
                         </div>
                         <div className="text-right">
-                          <p className="text-lg font-bold text-gray-800">
-                            ${formatMoney(order.final_total)}
+                          <p className="text-lg font-black text-mc-black">
+                            ₹{formatMoney(order.final_total)}
                           </p>
                           <p className="text-sm text-gray-500">
                             {new Date(order.created_at).toLocaleDateString('en-US', {
@@ -297,7 +299,7 @@ export default function DashboardPage() {
                           {order.items?.slice(0, 2).map((item) => (
                             <div key={item.id} className="flex justify-between items-center py-1">
                               <span>{item.menu_item_name} x{item.quantity}</span>
-                              <span>${formatMoney(item.total_price)}</span>
+                              <span>₹{formatMoney(item.total_price)}</span>
                             </div>
                           ))}
                           {order.items?.length > 2 && (
@@ -314,7 +316,7 @@ export default function DashboardPage() {
                           <span className="text-sm font-medium text-gray-800 capitalize">{order.order_type}</span>
                         </div>
                         <Link href={`/orders`}>
-                          <Button variant="ghost" size="sm" className="text-amber-600 hover:text-amber-700">
+                          <Button variant="ghost" size="sm" className="min-h-10 font-bold text-mc-red hover:text-mc-red-dark">
                             View Details →
                           </Button>
                         </Link>
