@@ -126,6 +126,10 @@ function HeroSkeleton() {
   )
 }
 
+// ERP links that are not a path or http(s) URL (e.g. "sdf") behave like an empty link instead of a broken one
+const safeHref = (website: string | null) =>
+  website && /^(\/|https?:\/\/)/.test(website.trim()) ? website.trim() : "/products"
+
 function PitLaneHero({ slides }: { slides: CarouselSlide[] }) {
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
@@ -152,15 +156,12 @@ function PitLaneHero({ slides }: { slides: CarouselSlide[] }) {
 
   const slide = slides[index]
   const meta = slide.metadata || {}
-  const eyebrow = meta.badgeText || meta.subtitle
   const sticker = meta.highlights?.[0]
-  // ERP links that are not a path or http(s) URL (e.g. "sdf") behave like an empty link instead of a broken one
-  const href = slide.website && /^(\/|https?:\/\/)/.test(slide.website.trim()) ? slide.website.trim() : "/products"
 
   return (
     <section className="mx-auto max-w-7xl px-3.5 pt-3 sm:px-6 sm:pt-5" aria-roledescription="carousel" aria-label="Featured offers">
       <div
-        className="group relative h-[460px] overflow-hidden rounded-2xl bg-mc-black text-white md:h-[clamp(420px,62vh,560px)]"
+        className="group relative flex min-h-[460px] flex-col justify-end overflow-hidden rounded-2xl bg-mc-black text-white md:min-h-[clamp(420px,62vh,560px)] md:flex-row md:items-center md:justify-start"
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
         onFocus={() => setPaused(true)}
@@ -175,7 +176,7 @@ function PitLaneHero({ slides }: { slides: CarouselSlide[] }) {
         }}
       >
         {/* Photos: crossfade. Mobile = top area; desktop = right side behind a slanted edge. */}
-        <div className="absolute inset-x-0 top-0 h-[58%] md:inset-y-0 md:left-auto md:right-0 md:h-full md:w-[60%] md:[clip-path:polygon(18%_0,100%_0,100%_100%,0_100%)]">
+        <div className="absolute inset-x-0 top-0 h-[270px] sm:h-[320px] md:inset-y-0 md:left-auto md:right-0 md:h-full md:w-[60%] md:[clip-path:polygon(18%_0,100%_0,100%_100%,0_100%)]">
           {slides.map((s, i) => (
             <Image
               key={s.slideId}
@@ -210,31 +211,43 @@ function PitLaneHero({ slides }: { slides: CarouselSlide[] }) {
           </div>
         )}
 
-        {/* Copy: re-mounts per slide so the staggered entrance replays */}
-        <div
-          key={`tx-${slide.slideId}`}
-          className="absolute inset-x-0 bottom-0 z-10 p-5 pb-14 md:inset-y-0 md:right-auto md:flex md:w-[46%] md:flex-col md:justify-center md:p-12 md:pb-12 lg:p-14"
-        >
-          {eyebrow && (
-            <span className="mb-3 inline-block w-fit -skew-x-12 bg-mc-yellow px-2.5 py-1 text-[11px] font-black uppercase tracking-[0.1em] text-mc-black animate-in fade-in slide-in-from-left-4 fill-mode-both delay-100 duration-500 md:text-xs motion-reduce:animate-none">
-              <span className="inline-block skew-x-12">{eyebrow}</span>
+        {/* Copy is in normal flow so the card grows with it (no clipping). All slides share one grid cell:
+            the card always fits the longest banner, so changing slides never changes the height. */}
+        <div className="relative z-10 grid px-5 pb-16 pt-[230px] sm:pt-[280px] md:w-[46%] md:px-8 md:pb-20 md:pt-12 lg:px-14">
+          {slides.map((s, i) => {
+            const m = s.metadata || {}
+            const tag = m.badgeText || m.subtitle
+            const active = i === index
+            return (
+              <div
+                key={active ? `tx-${s.slideId}` : s.slideId}
+                aria-hidden={!active}
+                className={`[grid-area:1/1] flex flex-col justify-end md:justify-center ${active ? "" : "invisible"}`}
+              >
+          {tag && (
+            <span className={`mb-3 inline-block w-fit -skew-x-12 bg-mc-yellow px-2.5 py-1 text-[11px] font-black uppercase tracking-[0.1em] text-mc-black md:text-xs ${active ? "animate-in fade-in slide-in-from-left-4 fill-mode-both delay-100 duration-500 motion-reduce:animate-none" : ""}`}>
+              <span className="inline-block skew-x-12">{tag}</span>
             </span>
           )}
-          <h2 className="line-clamp-3 font-display text-[34px] uppercase leading-[0.92] animate-in fade-in slide-in-from-bottom-6 fill-mode-both delay-200 duration-700 sm:text-[42px] md:text-5xl lg:text-[64px] motion-reduce:animate-none">
-            {slide.name}
+          <h2 className={`font-display text-[34px]/[0.95] uppercase [overflow-wrap:anywhere] sm:text-[42px]/[0.95] md:text-[48px]/[0.95] lg:text-[64px]/[0.95] ${active ? "animate-in fade-in slide-in-from-bottom-6 fill-mode-both delay-200 duration-700 motion-reduce:animate-none" : ""}`}>
+            {s.name}
           </h2>
-          {slide.notes && (
-            <p className="mt-3 line-clamp-2 max-w-sm text-sm text-zinc-300 animate-in fade-in slide-in-from-bottom-3 fill-mode-both delay-300 duration-500 md:mt-5 md:line-clamp-3 md:text-base motion-reduce:animate-none">
-              {slide.notes}
+          {s.notes && (
+            <p className={`mt-3 max-w-sm text-sm leading-relaxed text-zinc-300 md:mt-5 md:text-base ${active ? "animate-in fade-in slide-in-from-bottom-3 fill-mode-both delay-300 duration-500 motion-reduce:animate-none" : ""}`}>
+              {s.notes}
             </p>
           )}
           <Link
-            href={href}
-            className="group/cta relative mt-4 inline-flex h-12 w-fit items-center gap-2 overflow-hidden rounded-md bg-mc-red px-6 text-sm font-black uppercase tracking-wide text-white transition-[background-color,transform] duration-150 animate-in fade-in slide-in-from-bottom-3 fill-mode-both delay-500 [animation-duration:500ms] hover:bg-mc-red-dark active:scale-[0.97] md:mt-7 md:h-[52px] md:text-[15px] motion-reduce:animate-none"
+            href={safeHref(s.website)}
+            tabIndex={active ? undefined : -1}
+            className={`group/cta relative mt-4 inline-flex h-12 w-fit shrink-0 items-center whitespace-nowrap gap-2 overflow-hidden rounded-md bg-mc-red px-6 text-sm font-black uppercase tracking-wide text-white transition-[background-color,transform] duration-150 hover:bg-mc-red-dark active:scale-[0.97] md:mt-7 md:h-[52px] md:text-[15px] ${active ? "animate-in fade-in slide-in-from-bottom-3 fill-mode-both delay-500 [animation-duration:500ms] motion-reduce:animate-none" : ""}`}
           >
-            {meta.ctaText || "Shop Now"}
+            {m.ctaText || "Shop Now"}
             <ChevronRight className="h-4 w-4 transition-transform group-hover/cta:translate-x-1" />
           </Link>
+              </div>
+            )
+          })}
         </div>
 
         {/* Progress dots: active one fills over the 6 s autoplay */}
