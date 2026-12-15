@@ -31,7 +31,7 @@ import toast from 'react-hot-toast'
 import { SITE_PHONE_PAYMENT_DISPLAY, SITE_WHATSAPP_E164_DIGITS } from "@/lib/site-contact"
 import { IS_COD_ENABLED } from "@/lib/payment-config"
 
-const WHATSAPP_ORDER_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_ORDER_NUMBER
+const WHATSAPP_ORDER_NUMBER = "918590214040"
 
 // Declare Razorpay global
 declare global {
@@ -1358,7 +1358,7 @@ export default function OrderPage() {
 
     message += `*ORDER DETAILS*\n`
     message += `Type: ${orderType === 'delivery' ? 'Delivery' : 'Pickup'}\n`
-    message += `Payment: ${paymentMethod === 'upi' ? 'UPI' : 'COD'}\n`
+    
     if (orderType === "delivery") {
       if (customerInfo.deliveryAddress) {
         message += `Address: ${customerInfo.deliveryAddress}\n`
@@ -1890,7 +1890,7 @@ export default function OrderPage() {
               </Card>
             )}
 
-            <Card id="checkout-payment" className="order-last border-2 border-mc-line shadow-none rounded-xl bg-white scroll-mt-28">
+            {false && (<Card id="checkout-payment" className="order-last border-2 border-mc-line shadow-none rounded-xl bg-white scroll-mt-28">
               <CardHeader>
                 <CardTitle className="font-display text-xl sm:text-2xl uppercase text-mc-black">
                   Payment Method
@@ -1967,7 +1967,7 @@ export default function OrderPage() {
               </CardContent>
             </Card>
 
-            <Card id="checkout-delivery" className="border-2 border-mc-line shadow-none rounded-xl bg-white scroll-mt-28">
+            )}<Card id="checkout-delivery" className="border-2 border-mc-line shadow-none rounded-xl bg-white scroll-mt-28">
               <CardHeader>
                 <CardTitle className="font-display text-xl sm:text-2xl uppercase text-mc-black">Customer Information</CardTitle>
               </CardHeader>
@@ -2543,7 +2543,7 @@ export default function OrderPage() {
                         )}
                       </div>
 
-                      {paymentMethod === "cod" && IS_COD_ENABLED ? (
+                      {false && <>{paymentMethod === "cod" && IS_COD_ENABLED ? (
                         <Button
                           onClick={handleSubmitOrder}
                           disabled={loading || isProcessingPayment}
@@ -2578,6 +2578,7 @@ export default function OrderPage() {
                         </div>
                       </div>
 
+                      </>>}
                       <Button
                         onClick={handleWhatsAppOrder}
                         variant="outline"
@@ -2636,14 +2637,7 @@ export default function OrderPage() {
               {formatPriceWithSmallDecimals(finalTotal, finalTotal, selectedCurrency, true, '#111111')}
             </p>
           </div>
-          <Button
-            onClick={handleSubmitOrder}
-            disabled={loading || isProcessingPayment}
-            className="ml-auto h-12 flex-1 rounded-lg bg-mc-red px-4 text-sm font-black uppercase tracking-wide text-white hover:bg-mc-red-dark active:scale-[0.97]"
-            aria-label={paymentMethod === "cod" && IS_COD_ENABLED ? "Place order" : "Pay now"}
-          >
-            {isProcessingPayment ? "Processing..." : loading ? "Processing..." : !isAuthenticated ? "Login to continue" : paymentMethod === "cod" && IS_COD_ENABLED ? "Place Order" : "Pay now"}
-          </Button>
+          <Button onClick={handleWhatsAppOrder} className="ml-auto h-12 flex-1 rounded-lg bg-green-600 px-4 text-sm font-black uppercase tracking-wide text-white hover:bg-green-700 active:scale-[0.97]" aria-label="Order via WhatsApp">Order via WhatsApp</Button>
         </div>
       )}
 
