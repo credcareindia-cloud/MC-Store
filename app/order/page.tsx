@@ -1412,13 +1412,6 @@ export default function OrderPage() {
       message += `*SPECIAL NOTES*\n${specialInstructions}\n\n`
     }
 
-    if (paymentMethod === 'upi') {
-      message += `*PAYMENT DETAILS*\n`
-      message += `UPI ID: murshidkallen-2@okaxis\n`
-      message += `GPay: ${SITE_PHONE_PAYMENT_DISPLAY}\n`
-      message += `\n`
-      message += `Please send payment screenshot after completing payment\n\n`
-    }
 
     message += `Please *CONFIRM* this order\n`
     message += `When will this be dispatched?\n\n`
@@ -1438,7 +1431,7 @@ export default function OrderPage() {
 
     try {
       window.open(url.toString(), "_blank")
-      toast.success('Order sent via WhatsApp! Check your WhatsApp app.', { position: 'top-center' })
+      toast.success('WhatsApp opened. Send your order there.', { position: 'top-center' })
     } catch (error) {
       console.error('Failed to open WhatsApp:', error)
       try {
@@ -2592,7 +2585,7 @@ export default function OrderPage() {
 
                       {orderType === "delivery" && (
                         <div className="text-xs text-gray-500 text-center mt-2">
-                          💡 For WhatsApp orders, you can provide address details in the chat
+                          💡 For WhatsApp orders, send your order in the chat to complete it
                         </div>
                       )}
 
