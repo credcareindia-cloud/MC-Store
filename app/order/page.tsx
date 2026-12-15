@@ -2578,7 +2578,7 @@ export default function OrderPage() {
                         </div>
                       </div>
 
-                      </>>}
+                      </>}
                       <Button
                         onClick={handleWhatsAppOrder}
                         variant="outline"
