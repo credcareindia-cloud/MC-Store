@@ -61,6 +61,7 @@ export default function EnhancedSearch({
 }: EnhancedSearchProps) {
   const [searchTerm, setSearchTerm] = useState("")
   const [searchResults, setSearchResults] = useState<SearchResult[]>([])
+  const [totalResults, setTotalResults] = useState(0)
   const [isSearching, setIsSearching] = useState(false)
   const [showDropdown, setShowDropdown] = useState(false)
   const [recentSearches, setRecentSearches] = useState<string[]>([])
@@ -133,6 +134,7 @@ export default function EnhancedSearch({
     } else {
       setShowDropdown(false)
       setSearchResults([])
+      setTotalResults(0)
       setIsTyping(false)
     }
   }
@@ -153,10 +155,12 @@ export default function EnhancedSearch({
       const data = await response.json()
       
       setSearchResults(data.items || [])
+      setTotalResults(data.total || 0)
       setSuggestions(data.suggestions || [])
     } catch (error) {
       console.error('Search failed:', error)
       setSearchResults([])
+      setTotalResults(0)
       setSuggestions([])
     } finally {
       setIsSearching(false)
@@ -361,7 +365,7 @@ export default function EnhancedSearch({
                   <div className="flex items-center gap-2">
                     {/* <Sparkles className="w-4 h-4 text-blue-500" /> */}
                     <span className="text-sm font-medium text-gray-700">
-                      Found {searchResults.length} result{searchResults.length > 1 ? 's' : ''}
+                      Found {totalResults} result{totalResults !== 1 ? 's' : ''}
                     </span>
                   </div>
                 </div>
@@ -416,7 +420,7 @@ export default function EnhancedSearch({
                   ))}
                 </div>
                 
-                {searchResults.length >= 8 && (
+                {totalResults > searchResults.length && (
                   <div className="p-3 bg-gray-50 border-t border-gray-100">
                     <Button
                       variant="ghost"
