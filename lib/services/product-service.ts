@@ -358,6 +358,7 @@ export async function getProducts(filters: ProductFilters = {}): Promise<Product
     SELECT 
       p.*,
       pc.name AS category_name,
+      COUNT(*) OVER()::int AS total_count,
       COALESCE(
         (SELECT SUM(GREATEST(0, pds.stock))::int FROM product_device_stock pds WHERE pds.product_id = p.id),
         (SELECT SUM(GREATEST(0, pb.remaining_quantity))::int FROM product_batches pb WHERE pb.product_id = p.id),
@@ -468,6 +469,7 @@ export async function getProductById(id: number): Promise<ErpProduct | null> {
     SELECT 
       p.*,
       pc.name AS category_name,
+      COUNT(*) OVER()::int AS total_count,
       (
         CASE 
           WHEN EXISTS (
@@ -569,6 +571,7 @@ export async function getRelatedProducts(categoryId: number | null, excludeId: n
     SELECT 
       p.*,
       pc.name AS category_name,
+      COUNT(*) OVER()::int AS total_count,
       (
         CASE 
           WHEN EXISTS (
@@ -672,6 +675,7 @@ export async function searchProducts(
     SELECT 
       p.*,
       pc.name AS category_name,
+      COUNT(*) OVER()::int AS total_count,
       (
         CASE 
           WHEN EXISTS (
@@ -717,7 +721,8 @@ export async function searchProducts(
   const variantMap = await batchGetVariants(productIds)
   const items = rows.map(r => mapProduct(r, variantMap[toNumber(r.id)] ?? []))
 
-  return { items, total: items.length, query: searchQuery }
+  const total = rows.length > 0 ? toNumber(rows[0].total_count) : 0
+  return { items, total, query: searchQuery }
 }
 
 // ── Trending Products Service ──────────────────────────────────────────────────
@@ -749,6 +754,7 @@ export async function getTrendingProducts(limitOrFilters: number | ProductFilter
     SELECT 
       p.*,
       pc.name AS category_name,
+      COUNT(*) OVER()::int AS total_count,
       (
         CASE 
           WHEN EXISTS (
