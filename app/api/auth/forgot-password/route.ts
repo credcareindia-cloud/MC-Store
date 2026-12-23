@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { sql } from "@/lib/database"
 import nodemailer from 'nodemailer'
 import crypto from 'crypto'
+import path from 'path'
 import { SITE_PHONE_DISPLAY, SITE_PHONE_E164 } from '@/lib/site-contact'
 
 // Email configuration
@@ -57,64 +58,78 @@ export async function POST(request: Request) {
     // Send reset email
     const emailHtml = `
       <!DOCTYPE html>
-      <html>
+      <html lang="en">
       <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Reset Your Password</title>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Reset Your Password - Motocart</title>
       </head>
-      <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-        <div style="background: linear-gradient(135deg, #f97316, #dc2626); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
-          <h1 style="color: white; margin: 0; font-size: 28px;">🔐 Password Reset</h1>
-          <p style="color: white; margin: 10px 0 0 0; font-size: 16px;">Reset your Motoclub password</p>
-        </div>
-
-        <div style="background: #fff; padding: 30px; border: 1px solid #ddd; border-top: none; border-radius: 0 0 10px 10px;">
-          <h2 style="color: #f97316; margin-bottom: 20px;">Hi ${user.name || 'there'}!</h2>
-
-          <p style="margin-bottom: 20px;">
-            We received a request to reset the password for your Motoclub account associated with <strong>${email}</strong>.
-          </p>
-
-          <p style="margin-bottom: 20px;">
-            Click the button below to reset your password:
-          </p>
-
-          <div style="text-align: center; margin: 30px 0;">
-            <a href="${resetUrl}" style="background: #f97316; color: white; padding: 12px 30px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block; font-size: 16px;">
-              Reset Password
-            </a>
-          </div>
-
-          <p style="margin-bottom: 20px; color: #666; font-size: 14px;">
-            Or copy and paste this link into your browser:
-            <br />
-            <a href="${resetUrl}" style="color: #f97316; word-break: break-all;">${resetUrl}</a>
-          </p>
-
-          <div style="background: #fff3cd; border: 1px solid #ffeaa7; border-radius: 5px; padding: 15px; margin-top: 30px;">
-            <h4 style="margin: 0 0 10px 0; color: #856404;">⚠️ Important Notes:</h4>
-            <ul style="margin: 0; color: #856404; font-size: 14px;">
-              <li>This link will expire in 1 hour for security reasons</li>
-              <li>If you didn't request this password reset, you can safely ignore this email</li>
-              <li>For security, this link can only be used once</li>
-            </ul>
-          </div>
-
-          <div style="text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #ddd;">
-            <p style="margin: 0; color: #666; font-size: 14px;">Need help? Contact us at <a href="tel:${SITE_PHONE_E164}" style="color: #f97316;">${SITE_PHONE_DISPLAY}</a></p>
-            <p style="margin: 5px 0 0 0; color: #666; font-size: 12px;">This email was sent by Motoclub</p>
-          </div>
-        </div>
+      <body style="margin: 0; padding: 0; background-color: #f4f4f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #18181b;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f4f4f5; padding: 40px 16px;">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 560px; background-color: #ffffff; border-radius: 12px; border: 1px solid #e4e4e7; overflow: hidden;">
+                <tr>
+                  <td style="padding: 24px 32px; border-bottom: 1px solid #f4f4f5; text-align: left;">
+                    <img src="cid:motocart-logo" alt="Motocart" height="32" style="display: block; height: 32px; width: auto; border: 0;" />
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 32px;">
+                    <h1 style="margin: 0 0 16px 0; font-size: 22px; font-weight: 600; color: #18181b;">Reset your password</h1>
+                    <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #3f3f46;">
+                      Hi ${user.name || 'there'},
+                    </p>
+                    <p style="margin: 0 0 24px 0; font-size: 15px; line-height: 1.6; color: #3f3f46;">
+                      We received a request to reset the password for your Motocart account associated with <strong>${email}</strong>. Click the button below to choose a new password.
+                    </p>
+                    <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+                      <tr>
+                        <td style="border-radius: 8px; background-color: #dc2626;">
+                          <a href="${resetUrl}" style="display: inline-block; padding: 12px 28px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none;">
+                            Reset Password
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                    <p style="margin: 0 0 8px 0; font-size: 13px; color: #71717a;">
+                      Or copy and paste this link into your browser:
+                    </p>
+                    <p style="margin: 0 0 24px 0; font-size: 13px; line-height: 1.5; word-break: break-all;">
+                      <a href="${resetUrl}" style="color: #dc2626; text-decoration: underline;">${resetUrl}</a>
+                    </p>
+                    <div style="padding: 14px 16px; background-color: #fafafa; border: 1px solid #e4e4e7; border-radius: 8px; font-size: 13px; line-height: 1.5; color: #52525b;">
+                      This link will expire in <strong>1 hour</strong> and can only be used once. If you didn't request a password reset, you can safely ignore this email.
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 20px 32px; background-color: #fafafa; border-top: 1px solid #f4f4f5; font-size: 12px; color: #71717a; text-align: center;">
+                    Need help? Contact us at <a href="tel:${SITE_PHONE_E164}" style="color: #3f3f46; text-decoration: none;">${SITE_PHONE_DISPLAY}</a>
+                    <br />
+                    &copy; ${new Date().getFullYear()} Motocart. All rights reserved.
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
       </body>
       </html>
     `
 
     const mailOptions = {
-      from: process.env.EMAIL_USER,
+      from: `"Motocart" <${process.env.EMAIL_USER}>`,
       to: email,
-      subject: '🔐 Reset Your Password - Motoclub',
+      subject: 'Reset Your Password - Motocart',
       html: emailHtml,
+      attachments: [
+        {
+          filename: 'motocart-logo.png',
+          path: path.join(process.cwd(), 'public', 'motocart-logo.png'),
+          cid: 'motocart-logo',
+        },
+      ],
     }
 
     await transporter.sendMail(mailOptions)
