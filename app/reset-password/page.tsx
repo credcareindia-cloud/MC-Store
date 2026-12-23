@@ -6,8 +6,11 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Eye, EyeOff, Lock, CheckCircle, AlertCircle } from "lucide-react"
+import MotoCartLogo from "@/components/ui/logo"
+import { Eye, EyeOff, CheckCircle, AlertCircle } from "lucide-react"
+
+const inputClassName =
+  "h-11 rounded-xl border-zinc-200 bg-zinc-50 text-sm text-zinc-900 placeholder:text-zinc-400 focus-visible:border-red-500 focus-visible:ring-red-500/20"
 
 export default function ResetPasswordPage() {
   const router = useRouter()
@@ -22,11 +25,9 @@ export default function ResetPasswordPage() {
   const [success, setSuccess] = useState(false)
   const [validToken, setValidToken] = useState<boolean | null>(null)
 
-  // Get token from URL and verify it on component mount
   useEffect(() => {
-    // Get token from URL search params
     const urlParams = new URLSearchParams(window.location.search)
-    const urlToken = urlParams.get('token')
+    const urlToken = urlParams.get("token")
     setToken(urlToken)
 
     if (!urlToken) {
@@ -35,25 +36,24 @@ export default function ResetPasswordPage() {
       return
     }
 
-    // Verify token with backend
-    fetch('/api/auth/verify-reset-token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: urlToken })
+    fetch("/api/auth/verify-reset-token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: urlToken }),
     })
-    .then(res => res.json())
-    .then(data => {
-      if (data.valid) {
-        setValidToken(true)
-      } else {
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.valid) {
+          setValidToken(true)
+        } else {
+          setValidToken(false)
+          setError(data.error || "Invalid or expired reset link.")
+        }
+      })
+      .catch(() => {
         setValidToken(false)
-        setError(data.error || "Invalid or expired reset link.")
-      }
-    })
-    .catch(() => {
-      setValidToken(false)
-      setError("Failed to verify reset link.")
-    })
+        setError("Failed to verify reset link.")
+      })
   }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -62,7 +62,7 @@ export default function ResetPasswordPage() {
     setError("")
 
     if (password !== confirmPassword) {
-      setError("Passwords don't match")
+      setError("Passwords do not match")
       setLoading(false)
       return
     }
@@ -74,25 +74,23 @@ export default function ResetPasswordPage() {
     }
 
     try {
-      const response = await fetch('/api/auth/reset-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, password })
+      const response = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, password }),
       })
 
       const data = await response.json()
 
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to reset password')
+        throw new Error(data.error || "Failed to reset password")
       }
 
       setSuccess(true)
 
-      // Redirect to login after 3 seconds
       setTimeout(() => {
-        router.push('/')
+        router.push("/")
       }, 3000)
-
     } catch (error: any) {
       setError(error.message)
     } finally {
@@ -100,160 +98,142 @@ export default function ResetPasswordPage() {
     }
   }
 
-  if (validToken === null) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center p-4">
-        <Card className="w-full max-w-md">
-          <CardContent className="p-6">
-            <div className="text-center">
-              <div className="w-8 h-8 border-2 border-slate-300 border-t-slate-600 rounded-full animate-spin mx-auto mb-4"></div>
-              <p className="text-slate-600">Verifying reset link...</p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-
-  if (validToken === false) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <AlertCircle className="w-6 h-6 text-red-600" />
-            </div>
-            <CardTitle className="text-red-600">Invalid Reset Link</CardTitle>
-          </CardHeader>
-          <CardContent className="p-6 pt-0">
-            <p className="text-slate-600 text-center mb-4">{error}</p>
-            <Button
-              onClick={() => router.push('/')}
-              className="w-full"
-            >
-              Back to Home
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-
-  if (success) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <CheckCircle className="w-6 h-6 text-green-600" />
-            </div>
-            <CardTitle className="text-green-600">Password Reset Successful!</CardTitle>
-          </CardHeader>
-          <CardContent className="p-6 pt-0">
-            <p className="text-slate-600 text-center mb-4">
-              Your password has been successfully reset. You can now login with your new password.
-            </p>
-            <p className="text-sm text-slate-500 text-center">
-              Redirecting to home page in 3 seconds...
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Lock className="w-6 h-6 text-blue-600" />
-          </div>
-          <CardTitle>Reset Your Password</CardTitle>
-          <p className="text-slate-600 text-sm">Enter your new password below</p>
-        </CardHeader>
-        <CardContent className="p-6 pt-0">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="password">New Password</Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter new password"
-                  required
-                  minLength={6}
-                  className="pl-8 pr-10"
-                />
-                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
+    <div className="flex min-h-screen items-center justify-center bg-zinc-50 p-4">
+      <div className="w-full max-w-[400px] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl">
+        <div className="border-b border-zinc-100 px-6 pb-5 pt-6 text-center">
+          <MotoCartLogo className="mx-auto h-8 w-auto" variant="light" />
+          <h1 className="mt-4 text-xl font-bold tracking-tight text-zinc-900">
+            {validToken === false
+              ? "Invalid Reset Link"
+              : success
+                ? "Password Reset Successful"
+                : "Reset password"}
+          </h1>
+          {validToken === true && !success && (
+            <p className="mt-1 text-sm text-zinc-500">Enter your new password below</p>
+          )}
+        </div>
+
+        <div className="px-6 py-5">
+          {validToken === null ? (
+            <div className="py-6 text-center">
+              <div className="mx-auto mb-3 h-7 w-7 animate-spin rounded-full border-2 border-zinc-200 border-t-red-600" />
+              <p className="text-sm text-zinc-500">Verifying reset link...</p>
             </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="confirmPassword">Confirm New Password</Label>
-              <div className="relative">
-                <Input
-                  id="confirmPassword"
-                  type={showConfirmPassword ? "text" : "password"}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Confirm new password"
-                  required
-                  minLength={6}
-                  className="pl-8 pr-10"
-                />
-                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                >
-                  {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
+          ) : validToken === false ? (
+            <div className="space-y-4 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50">
+                <AlertCircle className="h-6 w-6 text-red-600" />
               </div>
+              <p className="text-sm text-zinc-600">{error}</p>
+              <Button
+                onClick={() => router.push("/")}
+                className="h-11 w-full rounded-xl bg-red-600 text-sm font-semibold text-white hover:bg-red-700"
+              >
+                Back to Home
+              </Button>
             </div>
-
-            {error && (
-              <div className="bg-red-50 border border-red-200 rounded-lg p-2.5">
-                <p className="text-sm text-red-700 font-medium">{error}</p>
+          ) : success ? (
+            <div className="space-y-4 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50">
+                <CheckCircle className="h-6 w-6 text-emerald-600" />
               </div>
-            )}
-
-            <Button
-              type="submit"
-              disabled={loading}
-              className="w-full"
-            >
-              {loading ? (
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Resetting password...
+              <p className="text-sm text-zinc-600">
+                Your password has been updated. Redirecting you to the home page...
+              </p>
+              <Button
+                onClick={() => router.push("/")}
+                className="h-11 w-full rounded-xl bg-red-600 text-sm font-semibold text-white hover:bg-red-700"
+              >
+                Go to Home
+              </Button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="password" className="text-xs font-medium text-zinc-700">
+                  New Password
+                </Label>
+                <div className="relative">
+                  <Input
+                    id="password"
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Enter new password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    minLength={6}
+                    className={`${inputClassName} pr-10`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
                 </div>
-              ) : (
-                "Reset Password"
-              )}
-            </Button>
-          </form>
+              </div>
 
-          <div className="text-center mt-4">
-            <button
-              onClick={() => router.push('/')}
-              className="text-sm text-slate-600 hover:text-slate-900 underline"
-            >
-              Back to home
-            </button>
-          </div>
-        </CardContent>
-      </Card>
+              <div className="space-y-1.5">
+                <Label htmlFor="confirmPassword" className="text-xs font-medium text-zinc-700">
+                  Confirm New Password
+                </Label>
+                <div className="relative">
+                  <Input
+                    id="confirmPassword"
+                    type={showConfirmPassword ? "text" : "password"}
+                    placeholder="Confirm new password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                    minLength={6}
+                    className={`${inputClassName} pr-10`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
+                    aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <p className="rounded-xl bg-red-50 px-3 py-2.5 text-sm font-medium text-red-600">
+                  {error}
+                </p>
+              )}
+
+              <Button
+                type="submit"
+                disabled={loading}
+                className="h-11 w-full rounded-xl bg-red-600 text-sm font-semibold text-white hover:bg-red-700"
+              >
+                {loading ? "Resetting Password..." : "Reset Password"}
+              </Button>
+
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => router.push("/")}
+                  className="text-xs text-zinc-500 hover:text-zinc-900"
+                >
+                  Back to home
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
