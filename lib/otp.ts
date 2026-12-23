@@ -2,7 +2,7 @@ import crypto from "crypto";
 import nodemailer from "nodemailer";
 import { sql } from "@/lib/database";
 
-export const OTP_EXPIRY_MS = 1 * 60 * 1000; // 5 minutes
+export const OTP_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
 export const OTP_COOLDOWN_MS = 60 * 1000; // 60 seconds
 export const MAX_OTP_ATTEMPTS = 5;
 
