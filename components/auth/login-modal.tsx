@@ -53,12 +53,15 @@ export default function LoginModal({
   title = "Welcome back",
   description = "Sign in to continue shopping",
 }: LoginModalProps) {
-  const { loginWithPassword, registerWithPassword, loginWithGoogle } = useAuth()
-  const [mode, setMode] = useState<"login" | "register" | "forgot-password">("login")
+  const { loginWithPassword, registerWithPassword, loginWithGoogle, login, sendOTP } = useAuth()
+  const [mode, setMode] = useState<"login" | "register" | "forgot-password" | "verify-email">("login")
   const [identifier, setIdentifier] = useState("")
   const [name, setName] = useState("")
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
+  const [otp, setOtp] = useState("")
+  const [verificationEmail, setVerificationEmail] = useState("")
+  const [resendCooldown, setResendCooldown] = useState(0)
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [error, setError] = useState("")
@@ -88,9 +91,18 @@ export default function LoginModal({
     setShowPassword(false)
     setShowConfirmPassword(false)
     setResetEmailSent(false)
+    setOtp("")
+    setVerificationEmail("")
+    setResendCooldown(0)
   }
 
-  const handleModeChange = (newMode: "login" | "register" | "forgot-password") => {
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = setTimeout(() => setResendCooldown((prev) => prev - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [resendCooldown])
+
+  const handleModeChange = (newMode: "login" | "register" | "forgot-password" | "verify-email") => {
     setMode(newMode)
     resetForm()
   }
@@ -221,7 +233,14 @@ export default function LoginModal({
     setError("")
 
     try {
-      await loginWithPassword(identifier, password)
+      const res = await loginWithPassword(identifier, password)
+      if (res?.requiresVerification && res.email) {
+        setVerificationEmail(res.email)
+        setMode("verify-email")
+        setError("")
+        toast("Please verify your email to continue")
+        return
+      }
       toast.success("Welcome back!")
       onClose()
       resetForm()
@@ -250,12 +269,53 @@ export default function LoginModal({
     }
 
     try {
-      await registerWithPassword(name, identifier, password)
+      const res = await registerWithPassword(name, identifier, password)
+      if (res?.requiresVerification && res.email) {
+        setVerificationEmail(res.email)
+        setResendCooldown(60)
+        setMode("verify-email")
+        setError("")
+        toast.success("Verification code sent to your email")
+        return
+      }
       toast.success("Account created")
       onClose()
       resetForm()
     } catch (err: any) {
       setError(err.message || "Registration failed")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setLoading(true)
+    setError("")
+
+    try {
+      await login(verificationEmail, otp)
+      toast.success("Email verified! Welcome to Motoclub.")
+      onClose()
+      resetForm()
+    } catch (err: any) {
+      setError(err.message || "Invalid verification code")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0 || !verificationEmail) return
+    setLoading(true)
+    setError("")
+
+    try {
+      await sendOTP(verificationEmail)
+      setResendCooldown(60)
+      toast.success("New verification code sent")
+    } catch (err: any) {
+      setError(err.message || "Failed to resend code")
     } finally {
       setLoading(false)
     }
@@ -295,7 +355,13 @@ export default function LoginModal({
   }
 
   const dialogTitle =
-    mode === "register" ? "Create account" : mode === "forgot-password" ? "Reset password" : title
+    mode === "register"
+      ? "Create account"
+      : mode === "forgot-password"
+        ? "Reset password"
+        : mode === "verify-email"
+          ? "Verify your email"
+          : title
 
   const ErrorMessage = error ? (
     <p className="rounded-xl bg-red-50 px-3 py-2.5 text-sm font-medium text-red-600">{error}</p>
@@ -309,13 +375,60 @@ export default function LoginModal({
           <DialogTitle className="mt-4 text-xl font-bold tracking-tight text-zinc-900">
             {dialogTitle}
           </DialogTitle>
-          {mode !== "forgot-password" && (
+          {mode !== "forgot-password" && mode !== "verify-email" && (
             <p className="mt-1 text-sm text-zinc-500">{description}</p>
           )}
         </div>
 
         <div className="max-h-[70vh] overflow-y-auto px-6 py-5">
-          {mode === "forgot-password" ? (
+          {mode === "verify-email" ? (
+            <form onSubmit={handleVerifyOtp} className="space-y-4">
+              <p className="text-center text-sm text-zinc-600">
+                Enter the 6-digit code sent to <span className="font-medium text-zinc-900">{verificationEmail}</span>
+              </p>
+              <div className="space-y-1.5">
+                <Label htmlFor="otp" className="text-xs font-medium text-zinc-700">
+                  Verification code
+                </Label>
+                <Input
+                  id="otp"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                  required
+                  className={`${inputClassName} text-center tracking-widest`}
+                />
+              </div>
+              {ErrorMessage}
+              <Button
+                type="submit"
+                disabled={loading || otp.length !== 6}
+                className="h-11 w-full rounded-xl bg-red-600 text-sm font-semibold text-white hover:bg-red-700"
+              >
+                {loading ? "Verifying..." : "Verify & Continue"}
+              </Button>
+              <div className="flex items-center justify-between text-xs text-zinc-500">
+                <button
+                  type="button"
+                  onClick={() => handleModeChange("login")}
+                  className="hover:text-zinc-900"
+                >
+                  Back to sign in
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResendOtp}
+                  disabled={resendCooldown > 0 || loading}
+                  className="font-medium text-red-600 hover:text-red-700 disabled:text-zinc-400"
+                >
+                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend code"}
+                </button>
+              </div>
+            </form>
+          ) : mode === "forgot-password" ? (
             <div className="space-y-4">
               {!resetEmailSent ? (
                 <>

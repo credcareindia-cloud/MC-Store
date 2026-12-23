@@ -79,6 +79,14 @@ export async function POST(request: Request) {
       }, { status: 401 });
     }
 
+    if (user.email && !user.email_verified) {
+      return NextResponse.json({
+        error: "Please verify your email address before logging in",
+        requiresVerification: true,
+        email: user.email,
+      }, { status: 403 });
+    }
+
     const token = await new SignJWT({
       userId: user.id,
       email: user.email,

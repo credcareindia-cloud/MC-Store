@@ -3,6 +3,7 @@ import { sql } from "@/lib/database";
 import { cookies } from "next/headers";
 import { SignJWT } from "jose";
 import bcrypt from "bcryptjs";
+import { issueOtpForEmail } from "@/lib/otp";
 
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || "your-secret-key-change-in-production");
 
@@ -55,9 +56,9 @@ export async function POST(request: Request) {
 
     if (email) {
       const existingEmail = await sql`
-        SELECT id FROM users WHERE LOWER(email) = LOWER(${email})
+        SELECT id, email_verified FROM users WHERE LOWER(email) = LOWER(${email})
       `;
-      if (existingEmail.length > 0) {
+      if (existingEmail.length > 0 && existingEmail[0].email_verified) {
         return NextResponse.json({ 
           error: "An account with this email already exists" 
         }, { status: 400 });
@@ -78,13 +79,46 @@ export async function POST(request: Request) {
     const saltRounds = 12;
     const passwordHash = await bcrypt.hash(password, saltRounds);
 
+    let user;
+    if (email) {
+      const existingUnverified = await sql`
+        SELECT id FROM users WHERE LOWER(email) = LOWER(${email}) AND email_verified IS NULL
+      `;
+      if (existingUnverified.length > 0) {
+        const updated = await sql`
+          UPDATE users
+          SET name = ${name},
+              password_hash = ${passwordHash},
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = ${existingUnverified[0].id}
+          RETURNING id, email, phone, name, email_verified, created_at
+        `;
+        user = updated[0];
+      } else {
+        const inserted = await sql`
+          INSERT INTO users (email, phone, name, password_hash, email_verified)
+          VALUES (${email}, ${phone}, ${name}, ${passwordHash}, NULL)
+          RETURNING id, email, phone, name, email_verified, created_at
+        `;
+        user = inserted[0];
+      }
+
+      await issueOtpForEmail(email, false);
+
+      return NextResponse.json({
+        success: true,
+        requiresVerification: true,
+        email: user.email,
+      });
+    }
+
     const users = await sql`
       INSERT INTO users (email, phone, name, password_hash, email_verified)
       VALUES (${email}, ${phone}, ${name}, ${passwordHash}, CURRENT_TIMESTAMP)
       RETURNING id, email, phone, name, email_verified, created_at
     `;
 
-    const user = users[0];
+    user = users[0];
 
     const token = await new SignJWT({
       userId: user.id,

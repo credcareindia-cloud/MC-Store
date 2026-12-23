@@ -15,8 +15,8 @@ interface User {
 interface AuthContextType {
   user: User | null
   loading: boolean
-  loginWithPassword: (identifier: string, password: string) => Promise<void>
-  registerWithPassword: (name: string, identifier: string, password: string) => Promise<void>
+  loginWithPassword: (identifier: string, password: string) => Promise<{ requiresVerification?: boolean; email?: string }>
+  registerWithPassword: (name: string, identifier: string, password: string) => Promise<{ requiresVerification?: boolean; email?: string }>
   loginWithGoogle: (data: { credential?: string; token?: string; email?: string; name?: string; image?: string }) => Promise<void>
   login: (email: string, otp: string, name?: string) => Promise<void>
   register: (email: string, otp: string, name: string, password: string) => Promise<void>
@@ -53,9 +53,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
     const data = await response.json()
     if (!response.ok) {
+      if (response.status === 403 && data.requiresVerification) {
+        return { requiresVerification: true, email: data.email }
+      }
       throw new Error(data.error || "Failed to login")
     }
     setUser(data.user)
+    return {}
   }
 
   const registerWithPassword = async (name: string, identifier: string, password: string) => {
@@ -68,7 +72,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!response.ok) {
       throw new Error(data.error || "Failed to register")
     }
+    if (data.requiresVerification) {
+      return { requiresVerification: true, email: data.email }
+    }
     setUser(data.user)
+    return {}
   }
 
   const loginWithGoogle = async (data: { credential?: string; token?: string; email?: string; name?: string; image?: string }) => {
