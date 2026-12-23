@@ -23,7 +23,7 @@ export async function POST(request: Request) {
 
     // Check if user exists
     const users = await sql`
-      SELECT id, name FROM users WHERE email = ${email} LIMIT 1
+      SELECT id, name FROM users WHERE LOWER(email) = LOWER(${email.trim()}) LIMIT 1
     `
 
     if (users.length === 0) {
@@ -36,19 +36,23 @@ export async function POST(request: Request) {
 
     const user = users[0]
 
-    // Generate reset token
+    // Generate reset token and store its SHA-256 hash
     const resetToken = crypto.randomBytes(32).toString('hex')
-    const resetTokenExpiry = new Date(Date.now() + 60 * 60 * 1000) // 1 hour from now
+    const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex')
 
-    // Store reset token in database
+    // Store hashed reset token in database with DB-clock 1 hour expiry
     await sql`
       UPDATE users
-      SET reset_token = ${resetToken}, reset_token_expiry = ${resetTokenExpiry}
+      SET reset_token = ${resetTokenHash}, reset_token_expiry = NOW() + INTERVAL '1 hour'
       WHERE id = ${user.id}
     `
 
-    // Create reset URL
-    const resetUrl = `${process.env.NEXT_PUBLIC_BASE_URL || 'https://motoclub.in'}/reset-password?token=${resetToken}`
+    // Create reset URL from environment variable
+    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL
+    if (!baseUrl) {
+      throw new Error("NEXT_PUBLIC_BASE_URL is not configured")
+    }
+    const resetUrl = `${baseUrl.replace(/\/$/, '')}/reset-password?token=${resetToken}`
 
     // Send reset email
     const emailHtml = `
@@ -117,7 +121,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: "Password reset link sent to your email."
+      message: "If an account with that email exists, we've sent a reset link."
     })
 
   } catch (error) {

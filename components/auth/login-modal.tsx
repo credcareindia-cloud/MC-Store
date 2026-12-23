@@ -474,7 +474,7 @@ export default function LoginModal({
                     <CheckCircle className="h-6 w-6 text-emerald-600" />
                   </div>
                   <p className="text-sm text-zinc-600">
-                    Reset link sent to <span className="font-semibold text-zinc-900">{identifier}</span>
+                    If an account exists for <span className="font-semibold text-zinc-900">{identifier}</span>, a reset link has been sent.
                   </p>
                   <Button
                     type="button"
