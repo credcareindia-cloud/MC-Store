@@ -34,7 +34,7 @@ export async function GET() {
     }
 
     const userRecord = await sql`
-      SELECT id FROM users WHERE clerk_id = ${user.id} OR email = ${user.email} LIMIT 1
+      SELECT id FROM users WHERE id = ${user.id} OR email = ${user.email} LIMIT 1
     `;
 
     if (userRecord.length === 0) {
