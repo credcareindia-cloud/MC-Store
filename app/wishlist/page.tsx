@@ -62,6 +62,20 @@ export default function WishlistPage() {
       alert('Failed to remove item from wishlist. Please try again.')
     }
   }
+
+  const handleCheckout = (item: any) => {
+    if (!item.is_available) return
+    const variant = item.selectedVariant || (item.variants && item.variants.length > 0 ? item.variants[0] : undefined)
+    dispatch(addToCart({
+      menuItem: item,
+      quantity: 1,
+      selectedCurrency,
+      userId: user?.id,
+      variant_id: variant?.id,
+      selected_variant: variant,
+    }))
+    router.push('/order')
+  }
   
   return (
     <main className="min-h-screen bg-mc-soft">
@@ -197,7 +211,7 @@ export default function WishlistPage() {
 
                   <div className="space-y-2">
                     <Button
-                      onClick={() => router.push(`/product/${item.id}`)}
+                      onClick={() => handleCheckout(item)}
                       className="w-full h-11 bg-mc-black hover:bg-mc-red text-white rounded-lg text-xs font-black uppercase tracking-wide flex items-center justify-center gap-2 transition-[background-color,transform] active:scale-[0.97]"
                       disabled={!item.is_available}
                     >

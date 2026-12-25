@@ -2621,19 +2621,6 @@ export default function OrderPage() {
         </div>
       </div>
 
-      {/* Mobile pay bar — same handler and disabled rule as the Pay button in the order summary */}
-      {validCartItems.length > 0 && (
-        <div className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-2 right-2 z-[101] flex items-center gap-3 rounded-xl border border-mc-line bg-white p-2 pl-4 shadow-[0_-10px_30px_-12px_rgba(0,0,0,.2)] lg:hidden">
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-500">Total</p>
-            <p className="truncate text-lg font-black text-mc-black">
-              {formatPriceWithSmallDecimals(finalTotal, finalTotal, selectedCurrency, true, '#111111')}
-            </p>
-          </div>
-          <Button onClick={handleWhatsAppOrder} className="ml-auto h-12 flex-1 rounded-lg bg-green-600 px-4 text-sm font-black uppercase tracking-wide text-white hover:bg-green-700 active:scale-[0.97]" aria-label="Order via WhatsApp">Order via WhatsApp</Button>
-        </div>
-      )}
-
       <Footer />
     </div>
   )

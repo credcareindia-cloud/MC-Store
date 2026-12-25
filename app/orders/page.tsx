@@ -451,7 +451,7 @@ export default function OrdersPage() {
   }
 
   // Show loading while checking authentication
-  if (authLoading || (!isAuthenticated && loading)) {
+  if (authLoading) {
     return (
       <div className="min-h-screen bg-gray-50">
         <Navbar />
@@ -470,7 +470,28 @@ export default function OrdersPage() {
   }
 
   if (!isAuthenticated) {
-    return null
+    return (
+      <main className="min-h-screen bg-mc-soft flex flex-col">
+        <Navbar />
+        <AccountNav />
+        <div className="flex-1 max-w-6xl w-full mx-auto px-4 py-16 flex flex-col items-center justify-center text-center">
+          <ShoppingBag className="w-16 h-16 text-zinc-300 mb-4" strokeWidth={1.25} />
+          <h1 className="font-display text-2xl sm:text-3xl uppercase text-mc-black mb-2">
+            Sign in to view your orders
+          </h1>
+          <p className="text-zinc-600 mb-6 max-w-md">
+            Please sign in to your account to track your orders, view order history, and manage returns.
+          </p>
+          <Button
+            onClick={() => openModal()}
+            className="h-11 bg-mc-red hover:bg-mc-red-dark text-white px-8 rounded-lg font-black uppercase tracking-wide"
+          >
+            Sign In
+          </Button>
+        </div>
+        <Footer />
+      </main>
+    )
   }
 
   if (loading) {
