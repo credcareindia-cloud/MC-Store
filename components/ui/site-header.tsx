@@ -137,7 +137,7 @@ export default function SiteHeader({ variant = "default" }: { variant?: "default
       <DropdownMenuTrigger asChild>
         <button type="button" className={iconBtn} aria-label="Account menu">
           <User className="h-6 w-6" />
-          <span className="hidden text-left text-xs leading-tight text-zinc-400 xl:block">
+          <span className="hidden text-left text-xs leading-tight text-emerald-50/90 xl:block">
             Hello, {user?.name?.split(" ")[0] || "there"}
             <b className="block text-[13.5px] text-white">Account</b>
           </span>
@@ -168,7 +168,7 @@ export default function SiteHeader({ variant = "default" }: { variant?: "default
   ) : (
     <button type="button" onClick={openModal} className={iconBtn} aria-label="Sign in">
       <User className="h-6 w-6" />
-      <span className="hidden text-left text-xs leading-tight text-zinc-400 xl:block">
+      <span className="hidden text-left text-xs leading-tight text-emerald-50/90 xl:block">
         Hello, sign in
         <b className="block text-[13.5px] text-white">Account</b>
       </span>
@@ -185,7 +185,7 @@ export default function SiteHeader({ variant = "default" }: { variant?: "default
 
       <header
         ref={headerRef}
-        className={`sticky z-40 bg-mc-black text-white transition-shadow duration-200 ${scrolled ? "shadow-[0_10px_24px_-12px_rgba(0,0,0,.6)]" : ""}`}
+        className={`sticky z-40 bg-mc-green text-white transition-shadow duration-200 ${scrolled ? "shadow-[0_10px_24px_-12px_rgba(0,0,0,.6)]" : ""}`}
         style={{ top: isLanding ? 0 : "var(--banner-height, 0px)" }}
       >
         {/* Main row */}
@@ -205,7 +205,7 @@ export default function SiteHeader({ variant = "default" }: { variant?: "default
           <div className="ml-auto flex items-center gap-0.5 lg:gap-2">
             <Link href="/orders" className={`${iconBtn} hidden lg:inline-flex`} aria-label="My orders">
               <Package className="h-6 w-6" />
-              <span className="hidden text-left text-xs leading-tight text-zinc-400 xl:block">
+              <span className="hidden text-left text-xs leading-tight text-emerald-50/90 xl:block">
                 My<b className="block text-[13.5px] text-white">Orders</b>
               </span>
             </Link>
@@ -296,7 +296,7 @@ export default function SiteHeader({ variant = "default" }: { variant?: "default
 
       {/* Mobile menu drawer (Radix dialog: focus trap, Esc to close, slide animation) */}
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" className="z-[110] w-[86%] max-w-sm overflow-y-auto border-0 bg-mc-black p-0 text-white">
+        <SheetContent side="left" className="z-[110] w-[86%] max-w-sm overflow-y-auto border-0 bg-mc-green p-0 text-white">
           <SheetTitle className="flex h-16 items-center border-b border-white/10 px-5">
             <MotoCartLogo className="h-8 w-auto" />
           </SheetTitle>

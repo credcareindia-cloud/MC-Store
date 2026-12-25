@@ -22,6 +22,7 @@ const config: Config = {
   				red: '#E50914',
   				'red-dark': '#B80710',
   				black: '#111111',
+				green: '#065F46',
   				yellow: '#FFC400',
   				soft: '#F2F2F2',
   				line: '#E5E5E5'
