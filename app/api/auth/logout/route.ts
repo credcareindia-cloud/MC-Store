@@ -15,6 +15,14 @@ export async function POST() {
       path: "/",
     });
 
+    cookieStore.set("registration-session", "", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 0,
+      path: "/",
+    });
+
     return NextResponse.json({
       success: true,
       message: "Logged out successfully",

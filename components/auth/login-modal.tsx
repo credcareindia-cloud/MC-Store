@@ -296,8 +296,12 @@ export default function LoginModal({
     setError("")
 
     try {
-      await login(verificationEmail, otp)
-      toast.success("Email verified! Welcome to Motoclub.")
+      const result = await login(verificationEmail, otp)
+      if (result?.requiresPasswordSetup) {
+        toast.success("Email verified! You can continue with email codes or use Forgot password to set a password.", { duration: 8000 })
+      } else {
+        toast.success("Email verified! Welcome to Motoclub.")
+      }
       onClose()
       resetForm()
     } catch (err: any) {

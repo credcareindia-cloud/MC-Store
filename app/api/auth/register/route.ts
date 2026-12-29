@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireRegistrationStorage, startRegistrationSession } from "@/lib/auth/registration-session";
 import { sql } from "@/lib/database";
 import { cookies } from "next/headers";
 import { SignJWT } from "jose";
@@ -55,6 +56,10 @@ export async function POST(request: Request) {
     const phone = !isEmail ? identifier : (body.phone || null);
 
     if (email) {
+      await requireRegistrationStorage();
+    }
+
+    if (email) {
       const existingEmail = await sql`
         SELECT id, email_verified FROM users WHERE LOWER(email) = LOWER(${email})
       `;
@@ -82,26 +87,28 @@ export async function POST(request: Request) {
     let user;
     if (email) {
       const existingUnverified = await sql`
-        SELECT id FROM users WHERE LOWER(email) = LOWER(${email}) AND email_verified IS NULL
+        SELECT id, email, phone, name, email_verified, created_at
+        FROM users
+        WHERE LOWER(email) = LOWER(${email}) AND email_verified IS NULL
       `;
       if (existingUnverified.length > 0) {
-        const updated = await sql`
-          UPDATE users
-          SET name = ${name},
-              password_hash = ${passwordHash},
-              updated_at = CURRENT_TIMESTAMP
-          WHERE id = ${existingUnverified[0].id}
-          RETURNING id, email, phone, name, email_verified, created_at
-        `;
-        user = updated[0];
+        // Keep the existing account unchanged until verification.
+        user = existingUnverified[0];
       } else {
         const inserted = await sql`
           INSERT INTO users (email, phone, name, password_hash, email_verified)
-          VALUES (${email}, ${phone}, ${name}, ${passwordHash}, NULL)
+          VALUES (${email}, ${phone}, ${name}, NULL, NULL)
           RETURNING id, email, phone, name, email_verified, created_at
         `;
         user = inserted[0];
       }
+
+      await startRegistrationSession({
+        userId: user.id,
+        email: user.email,
+        name,
+        passwordHash,
+      });
 
       await issueOtpForEmail(email, false);
 
