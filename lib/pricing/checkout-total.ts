@@ -61,6 +61,7 @@ export interface AppliedCoupon {
   code: string
   kind: "offer" | "welcome"
   offerId: number | null
+  welcomeCouponId?: number | null
   discountAmount: number
 }
 
@@ -301,6 +302,53 @@ async function resolveInternalUserId(user: SessionUser): Promise<number | null> 
   return rows.length > 0 ? Number(rows[0].id) : null
 }
 
+export type CouponQuery = (text: string, params?: unknown[]) => Promise<any[]>
+
+/** Canonical identity used for every offer usage read and write, stored in offer_usage.user_id. */
+export interface CouponIdentity {
+  key: string | null
+  email: string | null
+  internalUserId: number | null
+}
+
+// Older guest rows may have no user_id; their email is the guest identity.
+export const COUPON_IDENTITY_SQL = "COALESCE(offer_usage.user_id, LOWER(BTRIM(offer_usage.user_email)))"
+
+export async function resolveCouponIdentity(
+  q: CouponQuery,
+  user: SessionUser | null,
+  guest?: GuestContact | null
+): Promise<CouponIdentity> {
+  if (user) {
+    const pk = sessionUserPrimaryKey(user)
+    if (pk === null) return { key: null, email: null, internalUserId: null }
+    const rows = await q("SELECT id, email FROM users WHERE id = $1 LIMIT 1", [pk])
+    if (rows.length === 0) return { key: null, email: null, internalUserId: null }
+    const id = Number(rows[0].id)
+    return { key: String(id), email: normalizeGuestEmail(rows[0].email), internalUserId: id }
+  }
+  const email = normalizeGuestEmail(guest?.email)
+  if (email) return { key: email, email, internalUserId: null }
+  return { key: normalizeGuestPhone(guest?.phone), email: null, internalUserId: null }
+}
+
+// Count usage across a guest email and the account(s) with that normalized email.
+// Each usage row is counted once. Writes continue to use the caller's own identity.
+export const COUPON_SHARED_USAGE_SQL =
+  "($2::text IS NOT NULL AND (" + COUPON_IDENTITY_SQL + " = $2 OR ($3::text IS NOT NULL AND (" +
+  COUPON_IDENTITY_SQL + " = $3 OR EXISTS (SELECT 1 FROM users linked_user WHERE linked_user.id::text = offer_usage.user_id::text" +
+  " AND LOWER(BTRIM(linked_user.email)) = $3)))))"
+
+export async function countCouponUsage(q: CouponQuery, offerId: unknown, identity: CouponIdentity): Promise<number> {
+  if (identity.key === null) return 0
+  const rows = await q(
+    "SELECT COALESCE(SUM(usage_count), 0) AS usage_count FROM offer_usage WHERE offer_id = $1 AND " +
+      COUPON_SHARED_USAGE_SQL,
+    [offerId, identity.key, identity.email]
+  )
+  return parseInt(String(rows[0]?.usage_count ?? "0"))
+}
+
 async function evaluateOfferCoupon(
   code: string,
   subtotal: number,
@@ -373,32 +421,12 @@ async function evaluateOfferCoupon(
 
   // Usage limits apply to signed-in customers and guests alike.
   if (perUser) {
-    let used = 0
-    if (user) {
-      const uid = String(user.userId)
-      const usage = await sql`
-        SELECT COALESCE(SUM(usage_count), 0) AS usage_count
-        FROM offer_usage
-        WHERE offer_id = ${matchedOffer.id} AND user_id = ${uid}
-      `
-      used = parseInt(usage[0]?.usage_count ?? "0")
-    } else {
-      // Guests are keyed on the checkout email, or on the phone number when no email is given.
-      const guestEmail = normalizeGuestEmail(guest?.email)
-      const guestPhone = normalizeGuestPhone(guest?.phone)
-      if (guestEmail || guestPhone) {
-        const usage = await sql`
-          SELECT COALESCE(SUM(usage_count), 0) AS usage_count
-          FROM offer_usage
-          WHERE offer_id = ${matchedOffer.id}
-            AND (
-              (${guestEmail}::text IS NOT NULL AND LOWER(user_email) = ${guestEmail})
-              OR (${guestPhone}::text IS NOT NULL AND user_id = ${guestPhone})
-            )
-        `
-        used = parseInt(usage[0]?.usage_count ?? "0")
-      }
+    const q: CouponQuery = (text, params = []) => sql.query(text, params)
+    const identity = await resolveCouponIdentity(q, user, guest)
+    if (user && identity.internalUserId === null) {
+      throw new CheckoutPricingError("Coupon is not valid for this account", 400)
     }
+    const used = await countCouponUsage(q, matchedOffer.id, identity)
     if (used >= perUser) throw new CheckoutPricingError("Coupon usage limit reached", 400)
   }
   if (totalLimit) {
@@ -499,7 +527,7 @@ async function evaluateWelcomeCoupon(
     throw new CheckoutPricingError("Coupon is not valid", 400)
   }
 
-  return { code: String(coupon.code), kind: "welcome", offerId: null, discountAmount: roundMoney(discount) }
+  return { code: String(coupon.code), kind: "welcome", offerId: null, welcomeCouponId: Number(coupon.id), discountAmount: roundMoney(discount) }
 }
 
 /**

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server"
 import { sql } from "@/lib/database"
-import { withTransaction } from "@/lib/db"
 import { cookies } from "next/headers"
 import { jwtVerify } from "jose"
 import nodemailer from 'nodemailer'
@@ -14,6 +13,7 @@ import {
   toMinorUnits,
 } from "@/lib/pricing/checkout-total"
 import { verifyRazorpayPaymentForOrder } from "@/lib/pricing/razorpay-payment-check"
+import { CouponUsageError, recordCouponUsage, writeOrderWithUsage } from "@/lib/pricing/offer-usage"
 
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || "your-secret-key-change-in-production")
 
@@ -830,17 +830,9 @@ export async function POST(request: Request) {
 
     // Insert order with ALL required columns including order_number and final_total
     // The payment lock, reuse check and inserts run on one connection in one transaction.
-    const order = await withTransaction(async (client) => {
-    const txSql = async (strings: TemplateStringsArray, ...values: unknown[]): Promise<any[]> => {
-      let text = ""
-      for (let i = 0; i < strings.length; i++) {
-        text += strings[i]
-        if (i < values.length) text += "$" + (i + 1)
-      }
-      return (await client.query(text, values)).rows
-    }
+    const order = await writeOrderWithUsage(async (q, txSql) => {
     if (orderData.paymentMethod === 'upi') {
-      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [verifiedPaymentId])
+      await q("SELECT pg_advisory_xact_lock(hashtext($1))", [verifiedPaymentId])
       const reused = await txSql`
         SELECT id FROM orders
         WHERE razorpay_payment_id = ${verifiedPaymentId} OR (payment_method = 'upi' AND payment_id = ${verifiedPaymentId})
@@ -930,6 +922,15 @@ export async function POST(request: Request) {
 
     }
 
+    // Record coupon / offer usage once, for the session user or guest, in the same transaction.
+    await recordCouponUsage(
+      q,
+      Number(order.id),
+      priced.coupon,
+      user ? { userId: user.userId, email: user.email } : null,
+      user ? null : { email: orderData.customerEmail, phone: orderData.customerPhone },
+      { method: orderData.paymentMethod, status: paymentStatus }
+    )
     return order
     })
 
@@ -964,6 +965,16 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof PaymentReuseError || isPaymentIdUniqueViolation(error)) {
       return NextResponse.json({ error: "This payment has already been used for an order" }, { status: 409 })
+    }
+    if (error instanceof CouponUsageError) {
+      return NextResponse.json({ error: error.message }, { status: 409 })
+    }
+    if (
+      error && typeof error === "object" &&
+      (error as any).code === "23505" &&
+      (error as any).constraint === "offer_usage_offer_id_user_id_key"
+    ) {
+      return NextResponse.json({ error: "Coupon usage limit reached" }, { status: 409 })
     }
     console.error("Error creating order:", error)
     return NextResponse.json({

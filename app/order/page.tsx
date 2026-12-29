@@ -496,6 +496,8 @@ export default function OrderPage() {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 offerCode: offerData.code,
+                customerEmail: user?.email || customerInfo.email,
+                customerPhone: customerInfo.phone,
                 orderTotal,
                 currency: selectedCurrency,
                 shopId: 'A',
@@ -763,6 +765,8 @@ export default function OrderPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           offerCode: upperCaseCouponCode,
+          customerEmail: user?.email || customerInfo.email,
+          customerPhone: customerInfo.phone,
           orderTotal,
           shopId: 'A',
           userType: user?.id ? "returning" : "new",
@@ -1046,46 +1050,6 @@ export default function OrderPage() {
 
     try {
       const result = await dispatch(submitOrder(orderData)).unwrap()
-
-      // Track coupon usage ONLY after successful order placement
-      if (appliedCoupon && user?.id) {
-        try {
-          if (appliedCoupon.type === 'offer') {
-            const offerData = appliedCoupon.data as OfferCouponData
-            console.log('Tracking offer usage after successful order:', offerData.code)
-            await fetch('/api/offers/track-usage', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                offerId: offerData.offerId,
-                userId: user.id,
-                userEmail: user.email,
-                orderTotal: cartTotal,
-                discountAmount: discountAmount,
-                currency: selectedCurrency
-              })
-            })
-          } else if (appliedCoupon.type === 'welcome') {
-            const welcomeData = appliedCoupon.data as WelcomeCouponData
-            console.log('Tracking  coupon usage after successful order:', welcomeData.code)
-            await fetch('/api/offers/welcome-coupon-used', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                userId: user.id,
-                userEmail: user.email,
-                couponCode: welcomeData.code,
-                orderTotal: cartTotal,
-                discountAmount: discountAmount,
-                currency: selectedCurrency
-              })
-            })
-          }
-          console.log('Coupon usage tracked successfully')
-        } catch (trackError) {
-          console.error("Error tracking coupon usage after order:", trackError)
-        }
-      }
 
       // Clear coupon state immediately to prevent revalidation on empty cart
       if (appliedCoupon) {
