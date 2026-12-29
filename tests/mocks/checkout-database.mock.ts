@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks"
 // In-memory database stand-in for checkout pricing tests.
 type Row = Record<string, any>
 
@@ -55,6 +56,10 @@ function render(strings: TemplateStringsArray, values: unknown[]) {
 }
 
 async function runText(text: string, params: unknown[]): Promise<Row[]> {
+  if (/pg_advisory_xact_lock/i.test(text)) {
+    await acquirePaymentLock(String(params[0]))
+    return []
+  }
   const t = text.replace(/\s+/g, " ").trim()
   if (/^(CREATE|ALTER)/i.test(t) || /information_schema/i.test(t)) {
     if (/information_schema\.tables/i.test(t)) return [{ exists: true }]
@@ -123,6 +128,10 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
   if (/INSERT INTO orders/i.test(t)) {
     const id = db.orders.length + 1
     const rzp = params[11] ?? null
+    if (!db.enforceUniquePaymentId && rzp != null) {
+      // Give parallel requests a chance to overlap even without a unique index.
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
     if (db.enforceUniquePaymentId && rzp != null) {
       // Simulate the check-then-insert race: yield so parallel requests both pass the reuse check.
       await new Promise((resolve) => setTimeout(resolve, 20))
@@ -135,10 +144,13 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
     }
     const row = { id, order_number: params[0], params, payment_id: params[8] ?? null, payment_method: params[7], razorpay_payment_id: rzp, payment_status: params[9] }
     db.orders.push(row)
+    txContext.getStore()?.orders.push(row)
     return [{ id, order_number: "MC-" + (10000 + id) }]
   }
   if (/INSERT INTO order_items/i.test(t)) {
-    db.orderItems.push({ params })
+    const itemRow = { params }
+    db.orderItems.push(itemRow)
+    txContext.getStore()?.items.push(itemRow)
     return []
   }
   if (/FROM settings/i.test(t)) return []
@@ -158,4 +170,53 @@ export const sql = Object.assign(sqlTag, {
 
 export async function query<T = Row>(text: string, params: unknown[] = []): Promise<T[]> {
   return (await runText(text, params)) as T[]
+}
+
+// Transaction stand-in with advisory locks held until the transaction ends.
+type MockClient = { id: number; statements: { text: string; params: unknown[] }[]; status: string }
+export const transactionClients: MockClient[] = []
+let clientSequence = 0
+type TxContext = { client: MockClient; locks: LockRelease[]; held: Set<string>; orders: Row[]; items: Row[] }
+type LockRelease = () => void
+const txContext = new AsyncLocalStorage<TxContext>()
+const lockQueues = new Map<string, Promise<void>>()
+
+async function acquirePaymentLock(key: string): Promise<void> {
+  const ctx = txContext.getStore()
+  if (!ctx) throw new Error("Advisory lock requested outside a transaction")
+  if (ctx.held.has(key)) return
+  ctx.held.add(key)
+  const previous = lockQueues.get(key) ?? Promise.resolve()
+  let release!: () => void
+  const current = new Promise<void>((resolve) => { release = resolve })
+  const tail = previous.then(() => current)
+  lockQueues.set(key, tail)
+  await previous
+  ctx.locks.push(() => {
+    release()
+    if (lockQueues.get(key) === tail) lockQueues.delete(key)
+  })
+}
+
+export async function withTransaction<T>(fn: (client: { query: (text: string, params?: unknown[]) => Promise<{ rows: Row[] }> }) => Promise<T>): Promise<T> {
+  const client: MockClient = { id: ++clientSequence, statements: [], status: "active" }
+  transactionClients.push(client)
+  const ctx = { client, locks: [] as (() => void)[], held: new Set<string>(), orders: [] as Row[], items: [] as Row[] }
+  try {
+    const result = await txContext.run(ctx, () => fn({
+      query: async (text: string, params: unknown[] = []) => {
+        client.statements.push({ text: text.replace(/\s+/g, " ").trim(), params })
+        return { rows: await runText(text, params) }
+      },
+    }))
+    client.status = "committed"
+    return result
+  } catch (err) {
+    db.orders = db.orders.filter((r) => !ctx.orders.includes(r))
+    db.orderItems = db.orderItems.filter((r) => !ctx.items.includes(r))
+    client.status = "rolled back"
+    throw err
+  } finally {
+    for (const release of ctx.locks) release()
+  }
 }

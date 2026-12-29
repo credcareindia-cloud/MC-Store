@@ -284,3 +284,43 @@ test("non-online orders do not store a Razorpay payment id or prevent a later on
 
   assert.equal((await postOrder(online)).status, 409)
 })
+
+test("three concurrent submits of one payment id are serialised without a unique index", async () => {
+  seed()
+  dbMock.db.enforceUniquePaymentId = false
+  const results = await Promise.all([
+    postOrder(onlineBody("LOCK1")),
+    postOrder(onlineBody("LOCK1")),
+    postOrder(onlineBody("LOCK1")),
+  ])
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409, 409])
+  assert.equal(dbMock.db.orders.length, 1)
+  assert.equal(dbMock.db.orders[0].payment_status, "paid")
+})
+
+test("payment lock, reuse check and order insert use the same transaction client", async () => {
+  seed()
+  dbMock.transactionClients.length = 0
+  const results = await Promise.all([postOrder(onlineBody("LOCK2")), postOrder(onlineBody("LOCK3"))])
+  assert.deepEqual(results.map((r) => r.status), [200, 200])
+  assert.equal(dbMock.transactionClients.length, 2)
+  for (const client of dbMock.transactionClients) {
+    const texts: string[] = client.statements.map((s: any) => s.text)
+    const lock = texts.findIndex((t) => t.includes("pg_advisory_xact_lock(hashtext($1))"))
+    const check = texts.findIndex((t) => t.startsWith("SELECT id FROM orders WHERE razorpay_payment_id"))
+    const insert = texts.findIndex((t) => t.includes("INSERT INTO orders ("))
+    const item = texts.findIndex((t) => t.includes("INSERT INTO order_items"))
+    assert.ok(lock >= 0 && lock < check && check < insert && insert < item, texts.join("\n"))
+    assert.equal(client.statements[lock].params[0], client.statements[insert].params[11])
+    assert.equal(client.status, "committed")
+  }
+})
+
+test("a rejected duplicate payment rolls back and releases its lock", async () => {
+  seed()
+  dbMock.transactionClients.length = 0
+  assert.equal((await postOrder(onlineBody("LOCK4"))).status, 200)
+  assert.equal((await postOrder(onlineBody("LOCK4"))).status, 409)
+  assert.equal((await postOrder(onlineBody("LOCK4"))).status, 409)
+  assert.deepEqual(dbMock.transactionClients.map((c: any) => c.status), ["committed", "rolled back", "rolled back"])
+})

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { sql } from "@/lib/database"
+import { withTransaction } from "@/lib/db"
 import { cookies } from "next/headers"
 import { jwtVerify } from "jose"
 import nodemailer from 'nodemailer'
@@ -796,14 +797,6 @@ export async function POST(request: Request) {
       if (!paymentCheck.ok) {
         return NextResponse.json({ error: paymentCheck.error }, { status: paymentCheck.status })
       }
-      const reused = await sql`
-        SELECT id FROM orders
-        WHERE razorpay_payment_id = ${verifiedPaymentId} OR (payment_method = 'upi' AND payment_id = ${verifiedPaymentId})
-        LIMIT 1
-      `
-      if (reused.length > 0) {
-        return NextResponse.json({ error: "This payment has already been used for an order" }, { status: 409 })
-      }
     }
 
     // Only an online order whose payment passed the captured-payment check is marked paid.
@@ -836,7 +829,28 @@ export async function POST(request: Request) {
     console.log('Generated order number:', orderNumber)
 
     // Insert order with ALL required columns including order_number and final_total
-    const [order] = await sql`
+    // The payment lock, reuse check and inserts run on one connection in one transaction.
+    const order = await withTransaction(async (client) => {
+    const txSql = async (strings: TemplateStringsArray, ...values: unknown[]): Promise<any[]> => {
+      let text = ""
+      for (let i = 0; i < strings.length; i++) {
+        text += strings[i]
+        if (i < values.length) text += "$" + (i + 1)
+      }
+      return (await client.query(text, values)).rows
+    }
+    if (orderData.paymentMethod === 'upi') {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [verifiedPaymentId])
+      const reused = await txSql`
+        SELECT id FROM orders
+        WHERE razorpay_payment_id = ${verifiedPaymentId} OR (payment_method = 'upi' AND payment_id = ${verifiedPaymentId})
+        LIMIT 1
+      `
+      if (reused.length > 0) {
+        throw new PaymentReuseError()
+      }
+    }
+    const [order] = await txSql`
       INSERT INTO orders (
         order_number,
         user_id, clerk_user_id, customer_name, customer_email, customer_phone, 
@@ -889,7 +903,7 @@ export async function POST(request: Request) {
       const totalPrice = pricedLine.lineTotal
       const originalPrice = pricedLine.originalPrice || unitPrice
 
-      await sql`
+      await txSql`
         INSERT INTO order_items (
           order_id, menu_item_id, variant_id, menu_item_name, variant_name,
           quantity, unit_price, original_price, total_price, currency,
@@ -915,6 +929,9 @@ export async function POST(request: Request) {
       `
 
     }
+
+    return order
+    })
 
     console.log('Order completed successfully')
 
@@ -945,7 +962,7 @@ export async function POST(request: Request) {
       currency: priced.currency
     })
   } catch (error) {
-    if (isPaymentIdUniqueViolation(error)) {
+    if (error instanceof PaymentReuseError || isPaymentIdUniqueViolation(error)) {
       return NextResponse.json({ error: "This payment has already been used for an order" }, { status: 409 })
     }
     console.error("Error creating order:", error)
@@ -1029,6 +1046,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Failed to fetch orders" }, { status: 500 })
   }
 }
+class PaymentReuseError extends Error {}
+
 /** Unique violation on the orders razorpay_payment_id index (scripts/021-orders-razorpay-payment-unique.sql). */
 function isPaymentIdUniqueViolation(error: unknown): boolean {
   if (!error || typeof error !== "object") return false
