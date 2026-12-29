@@ -23,7 +23,7 @@ test("public product features and nested variant attributes keep only named deta
     features: internalFeatures(),
     variants: [{ id: 1, product_id: 42, name: "Standard", price: 999, attributes: internalNested() }],
   })
-  assert.deepEqual(product.features, ["Plain string feature", { label: "Waterproof" }])
+  assert.deepEqual(product.features, ["Plain string feature", "Waterproof"])
   assert.deepEqual(product.variants[0].attributes, { material: "ABS", color: "Black" })
   assert.deepEqual(collectInternalKeyPaths(product), [])
 })

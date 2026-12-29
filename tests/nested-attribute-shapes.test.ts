@@ -99,11 +99,11 @@ test("attributes stored as a JSON string are parsed and sanitized", () => {
 test("features stored as a JSON string or containing key/value pairs are sanitized", () => {
   const featuresString = JSON.stringify(["Waterproof", { label: "Lightweight", cost_price: 1 }, { name: "MSP", value: 4 }])
   const features = toPublicFeatures(featuresString)
-  assert.deepEqual(features, ["Waterproof", { label: "Lightweight" }])
+  assert.deepEqual(features, ["Waterproof", "Lightweight"])
   assertNoInternal(features)
 
   const pairs = toPublicFeatures([["Material", "ABS"], ["cost_price", 9]])
-  assert.deepEqual(pairs, [["Material", "ABS"]])
+  assert.deepEqual(pairs, ["Material: ABS"])
 })
 
 test("variant and product serializers apply the updated nested handling", () => {
@@ -123,7 +123,7 @@ test("variant and product serializers apply the updated nested handling", () => 
     features: [{ Title: "Fit", Value: "Universal", Margin: 2 }],
     variants: [{ id: 1, product_id: 42, attributes: [{ Key: "Size", value: "L", purchase_price: 3 }] }],
   })
-  assert.deepEqual(product.features, [{ Title: "Fit", Value: "Universal" }])
+  assert.deepEqual(product.features, ["Fit: Universal"])
   assert.deepEqual(product.variants[0].attributes, [{ Key: "Size", value: "L" }])
   for (const k of internalKeys) {
     assert.equal(JSON.stringify(product).toLowerCase().includes(k.toLowerCase()), false)
