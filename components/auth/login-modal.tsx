@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { MessageSquare, CheckCircle, Eye, EyeOff, ArrowLeft } from "lucide-react"
 import { SITE_WHATSAPP_E164_DIGITS } from "@/lib/site-contact"
 import MotoCartLogo from "@/components/ui/logo"
+import { THIRD_PARTY_SIGNIN_ENABLED } from "@/lib/config/third-party-signin"
 import toast from "react-hot-toast"
 
 function GoogleIcon({ className = "h-5 w-5" }: { className?: string }) {
@@ -70,7 +71,7 @@ export default function LoginModal({
   const [resetEmailSent, setResetEmailSent] = useState(false)
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!THIRD_PARTY_SIGNIN_ENABLED || !isOpen) return
     const scriptId = "google-gsi-client"
     if (typeof window !== "undefined" && !document.getElementById(scriptId)) {
       const script = document.createElement("script")
@@ -108,6 +109,7 @@ export default function LoginModal({
   }
 
   const handleGoogleSignIn = useCallback(async () => {
+    if (!THIRD_PARTY_SIGNIN_ENABLED) return
     setGoogleLoading(true)
     setError("")
 
@@ -510,25 +512,29 @@ export default function LoginModal({
                 </button>
               </div>
 
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleGoogleSignIn}
-                disabled={googleLoading || loading}
-                className="mb-4 flex h-11 w-full items-center justify-center gap-2.5 rounded-full border-zinc-200 bg-white font-medium text-zinc-800 hover:bg-zinc-50"
-              >
-                <GoogleIcon />
-                {googleLoading ? "Connecting…" : "Continue with Google"}
-              </Button>
+              {THIRD_PARTY_SIGNIN_ENABLED && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleGoogleSignIn}
+                    disabled={googleLoading || loading}
+                    className="mb-4 flex h-11 w-full items-center justify-center gap-2.5 rounded-full border-zinc-200 bg-white font-medium text-zinc-800 hover:bg-zinc-50"
+                  >
+                    <GoogleIcon />
+                    {googleLoading ? "Connecting…" : "Continue with Google"}
+                  </Button>
 
-              <div className="relative mb-4">
-                <div className="absolute inset-0 flex items-center">
-                  <span className="w-full border-t border-zinc-100" />
-                </div>
-                <div className="relative flex justify-center">
-                  <span className="bg-white px-3 text-xs text-zinc-400">or</span>
-                </div>
-              </div>
+                  <div className="relative mb-4">
+                    <div className="absolute inset-0 flex items-center">
+                      <span className="w-full border-t border-zinc-100" />
+                    </div>
+                    <div className="relative flex justify-center">
+                      <span className="bg-white px-3 text-xs text-zinc-400">or</span>
+                    </div>
+                  </div>
+                </>
+              )}
 
               {mode === "login" ? (
                 <form onSubmit={handlePasswordLogin} className="space-y-3.5">
