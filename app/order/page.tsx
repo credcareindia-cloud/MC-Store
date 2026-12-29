@@ -496,6 +496,8 @@ export default function OrderPage() {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 offerCode: offerData.code,
+                customerEmail: user?.email || customerInfo.email,
+                customerPhone: customerInfo.phone,
                 orderTotal,
                 currency: selectedCurrency,
                 shopId: 'A',
@@ -763,6 +765,8 @@ export default function OrderPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           offerCode: upperCaseCouponCode,
+          customerEmail: user?.email || customerInfo.email,
+          customerPhone: customerInfo.phone,
           orderTotal,
           shopId: 'A',
           userType: user?.id ? "returning" : "new",
