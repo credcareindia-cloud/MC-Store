@@ -1192,11 +1192,23 @@ export default function OrderPage() {
           body: JSON.stringify({
             amount: (calculateCartTotal() + deliveryFee - discountAmount), // Convert to paise for INR
             currency: selectedCurrency,
-            receipt: `order_${Date.now()}`
+            receipt: `order_${Date.now()}`,
+            // Cart lines and checkout details so the server can calculate the payable amount.
+            orderType,
+            deliveryState: detailedAddress.state,
+            couponCode: appliedCoupon ? (appliedCoupon.type === 'offer' ? (appliedCoupon.data as OfferCouponData).code : (appliedCoupon.data as WelcomeCouponData).code) : undefined,
+            couponType: appliedCoupon?.type,
+            items: validCartItems.map((item) => ({
+              menuItemId: item.menuItem.id,
+              variantId: item.variant_id,
+              quantity: item.quantity,
+              unitPrice: getCurrencySpecificPrice(item.menuItem, item.selected_variant).toString(),
+            })),
           }),
         })
         if (!razorpayResponse.ok) {
-          throw new Error('Failed to create payment order')
+          const failure = await razorpayResponse.json().catch(() => ({}))
+          throw new Error(failure?.error || 'Failed to create payment order')
         }
         const razorpayOrderResult = await razorpayResponse.json()
         const options = {

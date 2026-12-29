@@ -5,6 +5,14 @@ import { jwtVerify } from "jose"
 import nodemailer from 'nodemailer'
 import { SITE_CONTACT_EMAIL, SITE_PHONE_DISPLAY, SITE_PHONE_E164 } from '@/lib/site-contact'
 import { IS_COD_ENABLED } from '@/lib/payment-config'
+import {
+  calculateCheckoutTotals,
+  findPriceMismatch,
+  CheckoutPricingError,
+  PRICE_CHANGED_MESSAGE,
+  toMinorUnits,
+} from "@/lib/pricing/checkout-total"
+import { verifyRazorpayPaymentForOrder } from "@/lib/pricing/razorpay-payment-check"
 
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || "your-secret-key-change-in-production")
 
@@ -723,39 +731,31 @@ export async function POST(request: Request) {
       }
     }
 
-    // Calculate subtotal from individual items 
-    let subtotal = 0
-    for (const item of orderData.items) {
-      const pricing = getCurrencySpecificPrice(item, orderData.currency || 'AED')
-      const unitPrice = parseFloat(item.unitPrice) || pricing.unitPrice
-      subtotal += unitPrice * item.quantity
-    }
-
-    // Calculate delivery fee based on currency, order type, subtotal, and state
-    let deliveryFee = 0
-    if (orderData.orderType === "delivery") {
-      if (orderData.currency === "AED") {
-        if (subtotal >= 200) {
-          deliveryFee = 0
-        } else if (subtotal >= 50) {
-          deliveryFee = 10
-        } else {
-          deliveryFee = 20
-        }
-      } else {
-        if (subtotal >= 10000) {
-          deliveryFee = 0
-        } else {
-          const isKerala = (orderData.deliveryState || '').toLowerCase() === 'kerala'
-          deliveryFee = isKerala ? 70 : 140
-        }
+    // Server-side price calculation and validation.
+    // Line prices, delivery fee, coupon discount and totals come from the database.
+    let priced
+    try {
+      priced = await calculateCheckoutTotals(
+        { ...orderData, deliveryState: orderData.deliveryState },
+        user ? { userId: user.userId, email: user.email } : null
+      )
+    } catch (pricingError) {
+      if (pricingError instanceof CheckoutPricingError) {
+        return NextResponse.json({ error: pricingError.message }, { status: pricingError.status })
       }
+      throw pricingError
     }
 
-    // Calculate totals properly
-    const taxAmount = 0 // Set tax amount as needed
-    const discountAmount = orderData.discountAmount || 0
-    const totalAmount = subtotal + deliveryFee + taxAmount - discountAmount
+    const mismatch = findPriceMismatch(orderData, priced)
+    if (mismatch) {
+      return NextResponse.json({ error: PRICE_CHANGED_MESSAGE }, { status: 409 })
+    }
+
+    const subtotal = priced.subtotal
+    const deliveryFee = priced.deliveryFee
+    const taxAmount = priced.taxAmount
+    const discountAmount = priced.discountAmount
+    const totalAmount = priced.total
     const finalTotal = totalAmount
 
     // Check if Cash On Delivery is temporarily disabled
@@ -774,6 +774,27 @@ export async function POST(request: Request) {
     }
 
     // Determine payment status
+    // For online payments, confirm with Razorpay that the payment belongs to the
+    // referenced Razorpay order and that the paid amount equals the server total.
+    if (orderData.paymentMethod === 'upi') {
+      const paymentCheck = await verifyRazorpayPaymentForOrder({
+        razorpayOrderId: orderData.razorpayOrderId,
+        razorpayPaymentId: orderData.razorpayPaymentId || orderData.paymentId,
+        razorpaySignature: orderData.razorpaySignature,
+        expectedMinorAmount: toMinorUnits(finalTotal),
+        currency: priced.currency,
+      })
+      if (!paymentCheck.ok) {
+        return NextResponse.json({ error: paymentCheck.error }, { status: paymentCheck.status })
+      }
+      const reused = await sql`
+        SELECT id FROM orders WHERE razorpay_payment_id = ${String(orderData.razorpayPaymentId || orderData.paymentId)} LIMIT 1
+      `
+      if (reused.length > 0) {
+        return NextResponse.json({ error: "This payment has already been used for an order" }, { status: 409 })
+      }
+    }
+
     const paymentStatus = orderData.paymentMethod === 'upi' && orderData.paymentId ? 'paid' : 'pending'
 
     console.log('Inserting order with calculated totals:', {
@@ -788,6 +809,15 @@ export async function POST(request: Request) {
       has_payment_id: !!orderData.paymentId,
       currency: orderData.currency || 'AED'
     })
+
+    const emailOrderData = {
+      ...orderData,
+      items: orderData.items.map((item: any, i: number) => ({ ...item, unitPrice: priced.lines[i].unitPrice })),
+      discountAmount,
+      totalAmount: finalTotal,
+      originalAmount: subtotal + deliveryFee,
+      currency: priced.currency,
+    }
 
     // Generate professional order number
     const orderNumber = await generateOrderNumber()
@@ -826,7 +856,7 @@ export async function POST(request: Request) {
         ${discountAmount},
         ${totalAmount},
         ${finalTotal},
-        ${orderData.couponCode || null},
+        ${priced.coupon ? priced.coupon.code : null},
         ${orderData.currency || 'AED'},
         ${orderData.specialInstructions || null},
         'pending'
@@ -836,15 +866,16 @@ export async function POST(request: Request) {
     console.log('Order inserted with ID:', order.id)
 
     // Insert order items with variant support
-    for (const item of orderData.items) {
+    for (let itemIndex = 0; itemIndex < orderData.items.length; itemIndex++) {
+      const item = orderData.items[itemIndex]
+      const pricedLine = priced.lines[itemIndex]
       // Parse variant information from item name if it contains ' - '
       const itemName = item.menuItemName || "Unknown Item"
       const variantName = item.variantName || null
 
-      // Get currency-specific pricing
-      const pricing = getCurrencySpecificPrice(item, orderData.currency || 'AED')
-      const unitPrice = parseFloat(item.unitPrice) || pricing.unitPrice
-      const totalPrice = unitPrice * item.quantity
+      const unitPrice = pricedLine.unitPrice
+      const totalPrice = pricedLine.lineTotal
+      const originalPrice = pricedLine.originalPrice || unitPrice
 
       await sql`
         INSERT INTO order_items (
@@ -859,7 +890,7 @@ export async function POST(request: Request) {
           ${variantName},
           ${item.quantity}, 
           ${unitPrice}, 
-          ${pricing.originalPrice || unitPrice},
+          ${originalPrice},
           ${totalPrice},
           ${orderData.currency || 'AED'},
           ${item.specialRequests || null},
@@ -881,8 +912,8 @@ export async function POST(request: Request) {
       try {
         console.log(`Sending confirmation emails for ${orderData.paymentMethod} order with status: ${paymentStatus}`)
         await Promise.all([
-          sendOrderConfirmationEmail(orderData, order.id, order.order_number),
-          sendAdminNotificationEmail(orderData, order.id, order.order_number)
+          sendOrderConfirmationEmail(emailOrderData, order.id, order.order_number),
+          sendAdminNotificationEmail(emailOrderData, order.id, order.order_number)
         ])
         // console.log('Confirmation emails sent successfully')
       } catch (emailError) {
@@ -899,7 +930,7 @@ export async function POST(request: Request) {
       orderNumber: order.order_number,
       totalAmount: finalTotal,
       paymentStatus,
-      currency: orderData.currency || 'AED'
+      currency: priced.currency
     })
   } catch (error) {
     console.error("Error creating order:", error)
