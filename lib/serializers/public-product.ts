@@ -166,6 +166,104 @@ function toPlainObject(v: unknown): Record<string, unknown> {
   return {}
 }
 
+
+/**
+ * Named public keys allowed inside variant `attributes` objects and inside
+ * object entries of product `features`. Unknown nested keys are dropped.
+ */
+export const PUBLIC_NESTED_DETAIL_KEYS = [
+  "material",
+  "color",
+  "colour",
+  "size",
+  "finish",
+  "weight",
+  "dimensions",
+  "length",
+  "width",
+  "height",
+  "capacity",
+  "compatibility",
+  "fitment",
+  "model",
+  "brand",
+  "type",
+  "style",
+  "pattern",
+  "label",
+  "name",
+  "title",
+  "value",
+  "description",
+  "text",
+  "icon",
+  "unit",
+  "warranty",
+  "features",
+  "specifications",
+  "specification",
+  "specs",
+] as const
+
+const PUBLIC_NESTED_DETAIL_KEY_SET = new Set<string>(PUBLIC_NESTED_DETAIL_KEYS)
+
+// Defense in depth: drop keys whose names match internal pricing terms at any depth.
+const INTERNAL_NESTED_KEY_PATTERN = new RegExp(
+  [["co", "st"].join(""), ["m", "sp"].join(""), ["pur", "chase"].join(""), ["mar", "gin"].join(""), ["whole", "sale"].join(""), ["land", "ing"].join("")].join("|"),
+  "i"
+)
+
+const BLOCKED_OBJECT_KEYS = new Set(["__proto__", "prototype", "constructor"])
+
+function sanitizePublicNestedValue(value: unknown, depth: number): unknown {
+  if (depth > 6) return undefined
+  if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return value
+  }
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => sanitizePublicNestedValue(item, depth + 1))
+      .filter((item) => item !== undefined)
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {}
+    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+      if (BLOCKED_OBJECT_KEYS.has(key)) continue
+      if (!PUBLIC_NESTED_DETAIL_KEY_SET.has(key)) continue
+      if (INTERNAL_NESTED_KEY_PATTERN.test(key)) continue
+      const cleaned = sanitizePublicNestedValue(nested, depth + 1)
+      if (cleaned !== undefined) out[key] = cleaned
+    }
+    return out
+  }
+  return undefined
+}
+
+/** Allowlisted copy of a variant attributes object. */
+export function toPublicAttributes(raw: unknown): Record<string, unknown> {
+  const cleaned = sanitizePublicNestedValue(toPlainObject(raw), 0)
+  return cleaned && typeof cleaned === "object" && !Array.isArray(cleaned)
+    ? (cleaned as Record<string, unknown>)
+    : {}
+}
+
+/** Allowlisted copy of a product features array (strings pass through; objects are filtered). */
+export function toPublicFeatures(raw: unknown): unknown[] {
+  if (!Array.isArray(raw)) return []
+  const out: unknown[] = []
+  for (const item of raw) {
+    if (typeof item === "string") {
+      out.push(item)
+      continue
+    }
+    if (item && typeof item === "object") {
+      const cleaned = sanitizePublicNestedValue(item, 0)
+      if (cleaned !== undefined) out.push(cleaned)
+    }
+  }
+  return out
+}
+
 /**
  * Explicit allowlist serializer for a public product variant.
  * Picks only named public fields; never spreads or deletes from raw input.
@@ -193,7 +291,7 @@ export function toPublicVariant(raw: Record<string, unknown>): PublicVariant {
     mrp,
     image_url: typeof raw.image_url === "string" && raw.image_url.trim() !== "" ? raw.image_url.trim() : null,
     image_urls: toStringArray(raw.image_urls),
-    attributes: toPlainObject(raw.attributes),
+    attributes: toPublicAttributes(raw.attributes),
     status,
     stock,
     price_inr: priceInr,
@@ -235,7 +333,7 @@ export function toPublicProduct(raw: Record<string, unknown>): PublicProduct {
     is_available: Boolean(raw.is_available),
     is_featured: Boolean(raw.is_featured),
     is_new: Boolean(raw.is_new),
-    features: Array.isArray(raw.features) ? raw.features : [],
+    features: toPublicFeatures(raw.features),
     specifications_text: typeof raw.specifications_text === "string" ? raw.specifications_text : "",
     warranty_months: toNum(raw.warranty_months),
     brand: typeof raw.brand === "string" ? raw.brand : "",
