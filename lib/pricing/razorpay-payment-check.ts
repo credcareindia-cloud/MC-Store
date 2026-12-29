@@ -7,7 +7,7 @@ import { query } from "@/lib/db"
  * Checks:
  * - the checkout signature matches the Razorpay order and payment ids
  * - the payment belongs to that Razorpay order
- * - the payment is authorised or captured
+ * - the payment is captured (an authorised but uncaptured payment is not accepted)
  * - the Razorpay order amount and the payment amount equal the server-calculated total
  * - the currency matches
  */
@@ -41,10 +41,13 @@ async function getActiveRazorpayCredentials() {
   return { keyId, keySecret }
 }
 
+const RAZORPAY_LOOKUP_TIMEOUT_MS = 10_000
+
 async function razorpayGet(path: string, keyId: string, keySecret: string): Promise<Record<string, any> | null> {
   const res = await fetch(`https://api.razorpay.com/v1/${path}`, {
     headers: { Authorization: "Basic " + Buffer.from(`${keyId}:${keySecret}`).toString("base64") },
     cache: "no-store",
+    signal: AbortSignal.timeout(RAZORPAY_LOOKUP_TIMEOUT_MS),
   })
   if (res.status === 400 || res.status === 404) return null
   if (!res.ok) throw new Error(`Razorpay lookup failed with status ${res.status}`)
@@ -96,7 +99,7 @@ export async function verifyRazorpayPaymentForOrder(input: {
   if (payment.order_id !== orderId) {
     return { ok: false, status: 400, error: "Payment could not be verified" }
   }
-  if (payment.status !== "captured" && payment.status !== "authorized") {
+  if (payment.status !== "captured") {
     return { ok: false, status: 400, error: "Payment has not been completed" }
   }
 

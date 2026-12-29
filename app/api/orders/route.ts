@@ -638,8 +638,11 @@ export async function POST(request: Request) {
     const orderData = await request.json()
     const user = await getAuthenticatedUser()
 
-    console.log('Processing order for user:', user)
-    console.log('Order data received:', orderData)
+    console.log('Processing order request:', {
+      authenticated: !!user,
+      item_count: Array.isArray(orderData?.items) ? orderData.items.length : 0,
+      payment_method: typeof orderData?.paymentMethod === 'string' ? orderData.paymentMethod : null,
+    })
 
     // Validate required fields
     if (!orderData.customerName || !orderData.customerPhone) {
@@ -776,6 +779,11 @@ export async function POST(request: Request) {
     // Determine payment status
     // For online payments, confirm with Razorpay that the payment belongs to the
     // referenced Razorpay order and that the paid amount equals the server total.
+    const verifiedPaymentId: string | null =
+      orderData.paymentMethod === 'upi'
+        ? String(orderData.razorpayPaymentId || orderData.paymentId || "")
+        : (orderData.razorpayPaymentId || null)
+
     if (orderData.paymentMethod === 'upi') {
       const paymentCheck = await verifyRazorpayPaymentForOrder({
         razorpayOrderId: orderData.razorpayOrderId,
@@ -788,14 +796,17 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: paymentCheck.error }, { status: paymentCheck.status })
       }
       const reused = await sql`
-        SELECT id FROM orders WHERE razorpay_payment_id = ${String(orderData.razorpayPaymentId || orderData.paymentId)} LIMIT 1
+        SELECT id FROM orders
+        WHERE razorpay_payment_id = ${verifiedPaymentId} OR payment_id = ${verifiedPaymentId}
+        LIMIT 1
       `
       if (reused.length > 0) {
         return NextResponse.json({ error: "This payment has already been used for an order" }, { status: 409 })
       }
     }
 
-    const paymentStatus = orderData.paymentMethod === 'upi' && orderData.paymentId ? 'paid' : 'pending'
+    // Only an online order whose payment passed the captured-payment check is marked paid.
+    const paymentStatus = orderData.paymentMethod === 'upi' ? 'paid' : 'pending'
 
     console.log('Inserting order with calculated totals:', {
       subtotal,
@@ -846,7 +857,7 @@ export async function POST(request: Request) {
         ${orderData.paymentId || null},
         ${paymentStatus},
         ${orderData.razorpayOrderId || null},
-        ${orderData.razorpayPaymentId || null},
+        ${verifiedPaymentId},
         ${orderData.razorpaySignature || null},
         ${orderData.tableNumber || null}, 
         ${orderData.deliveryAddress || null},
@@ -885,7 +896,7 @@ export async function POST(request: Request) {
         ) VALUES (
           ${order.id}, 
           ${item.menuItemId}, 
-          ${item.variantId || null},
+          ${pricedLine.variantId},
           ${itemName},
           ${variantName},
           ${item.quantity}, 
@@ -933,10 +944,12 @@ export async function POST(request: Request) {
       currency: priced.currency
     })
   } catch (error) {
+    if (isPaymentIdUniqueViolation(error)) {
+      return NextResponse.json({ error: "This payment has already been used for an order" }, { status: 409 })
+    }
     console.error("Error creating order:", error)
     return NextResponse.json({
       error: "Failed to create order",
-      details: error instanceof Error ? error.message : 'Unknown error'
     }, { status: 500 })
   }
 }
@@ -1014,4 +1027,10 @@ export async function GET(request: Request) {
     console.error("Error fetching orders:", error)
     return NextResponse.json({ error: "Failed to fetch orders" }, { status: 500 })
   }
+}
+/** Unique violation on the orders razorpay_payment_id index (scripts/021-orders-razorpay-payment-unique.sql). */
+function isPaymentIdUniqueViolation(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false
+  const e = error as { code?: unknown; constraint?: unknown }
+  return e.code === "23505" && typeof e.constraint === "string" && e.constraint.includes("razorpay_payment_id")
 }

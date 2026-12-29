@@ -12,6 +12,7 @@ export const db: {
   orders: Row[]
   orderItems: Row[]
   carts: Record<string, unknown>
+  enforceUniquePaymentId: boolean
 } = {
   products: [],
   variants: [],
@@ -23,6 +24,7 @@ export const db: {
   orders: [],
   orderItems: [],
   carts: {},
+  enforceUniquePaymentId: false,
 }
 
 export function resetDb() {
@@ -36,6 +38,7 @@ export function resetDb() {
   db.orders = []
   db.orderItems = []
   db.carts = {}
+  db.enforceUniquePaymentId = false
 }
 
 function render(strings: TemplateStringsArray, values: unknown[]) {
@@ -75,6 +78,21 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
   }
   if (/live_stock/i.test(t)) return [{ live_stock: 999 }]
   if (/FROM offers/i.test(t)) return db.offers
+  if (/FROM offer_usage/i.test(t) && /SUM\(usage_count\)/i.test(t) && /LOWER\(user_email\)/i.test(t)) {
+    const rows = db.offerUsage.filter((u) => Number(u.offer_id) === Number(params[0]) && (
+      (params[1] != null && String(u.user_email ?? "").toLowerCase() === String(params[1])) ||
+      (params[3] != null && String(u.user_id) === String(params[3]))
+    ))
+    return [{ usage_count: rows.reduce((n, u) => n + Number(u.usage_count ?? 0), 0) }]
+  }
+  if (/FROM offer_usage/i.test(t) && /SUM\(usage_count\)/i.test(t) && /user_id = /i.test(t)) {
+    const rows = db.offerUsage.filter((u) => Number(u.offer_id) === Number(params[0]) && String(u.user_id) === String(params[1]))
+    return [{ usage_count: rows.reduce((n, u) => n + Number(u.usage_count ?? 0), 0) }]
+  }
+  if (/FROM offer_usage/i.test(t) && /SUM\(usage_count\)/i.test(t)) {
+    const rows = db.offerUsage.filter((u) => Number(u.offer_id) === Number(params[0]))
+    return [{ total_usage: rows.reduce((n, u) => n + Number(u.usage_count ?? 0), 0) }]
+  }
   if (/FROM offer_usage/i.test(t) && /usage_count/i.test(t)) {
     return db.offerUsage.filter((u) => Number(u.offer_id) === Number(params[0]) && String(u.user_id) === String(params[1]))
   }
@@ -94,12 +112,25 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
     return [{ order_count: db.orders.filter((o) => String(o.user_id) === String(params[0]) || String(o.clerk_user_id) === String(params[1])).length }]
   }
   if (/SELECT order_number FROM orders/i.test(t)) return []
-  if (/SELECT id FROM orders WHERE razorpay_payment_id/i.test(t)) {
-    return db.orders.filter((o) => o.razorpay_payment_id === params[0]).map((o) => ({ id: o.id }))
+  if (/FROM orders/i.test(t) && /razorpay_payment_id = \$1 OR payment_id = \$2/i.test(t)) {
+    return db.orders
+      .filter((o) => (o.razorpay_payment_id != null && o.razorpay_payment_id === params[0]) || (o.payment_id != null && o.payment_id === params[1]))
+      .map((o) => ({ id: o.id }))
   }
   if (/INSERT INTO orders/i.test(t)) {
     const id = db.orders.length + 1
-    const row = { id, order_number: params[0], params }
+    const rzp = params[11] ?? null
+    if (db.enforceUniquePaymentId && rzp != null) {
+      // Simulate the check-then-insert race: yield so parallel requests both pass the reuse check.
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      if (db.orders.some((o) => o.razorpay_payment_id === rzp)) {
+        const err: any = new Error("duplicate key value violates unique constraint")
+        err.code = "23505"
+        err.constraint = "orders_razorpay_payment_id_uidx"
+        throw err
+      }
+    }
+    const row = { id, order_number: params[0], params, payment_id: params[8] ?? null, razorpay_payment_id: rzp, payment_status: params[9] }
     db.orders.push(row)
     return [{ id, order_number: "MC-" + (10000 + id) }]
   }
