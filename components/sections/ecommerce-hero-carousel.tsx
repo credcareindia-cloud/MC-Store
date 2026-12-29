@@ -7,67 +7,47 @@ import Image from "next/image"
 
 export interface EcommerceBanner {
   id: number
-  device_id: number
-  category: string
   name: string
-  notes: string | null
+  description: string | null
   website: string | null
-  is_active: boolean
-  sort_order: number
-  metadata: {
-    images?: Array<{ url: string } | string>
-    imageUrl?: string
-    subtitle?: string
-    badgeText?: string
-    ctaText?: string
-    secondaryCtaText?: string
-    themeColor?: string
-    bannerType?: "custom" | "product_carousel"
-    selectedProductIds?: number[]
-    highlights?: string[]
-  }
+  images: string[]
+  label: string | null
+  ctaText: string | null
+  highlight: string | null
 }
 
 export interface CarouselSlide {
   slideId: string
   bannerId: number
   name: string
-  notes: string | null
+  description: string | null
   website: string | null
   imageUrl: string
-  metadata: EcommerceBanner["metadata"]
+  label: string | null
+  ctaText: string | null
+  highlight: string | null
 }
 
 const DEFAULT_BANNERS: EcommerceBanner[] = [
   {
     id: 1,
-    device_id: 1,
-    category: "ecommerce_banner",
     name: "Modern Car Infotainment Systems",
-    notes: "Upgrade Your Ride. Smarter. Sharper. Connected.",
+    description: "Upgrade Your Ride. Smarter. Sharper. Connected.",
     website: "/products",
-    is_active: true,
-    sort_order: 1,
-    metadata: {
-      subtitle: "Premium automotive electronics & accessories",
-      ctaText: "Shop Now",
-      imageUrl: "/vehicle-spare-parts.jpg",
-    },
+    images: ["/vehicle-spare-parts.jpg"],
+    label: "Premium automotive electronics & accessories",
+    ctaText: "Shop Now",
+    highlight: null,
   },
   {
     id: 2,
-    device_id: 1,
-    category: "ecommerce_banner",
     name: "See Better. Drive Better",
-    notes: "Premium headlamps designed for improved visibility and modern styling.",
+    description: "Premium headlamps designed for improved visibility and modern styling.",
     website: "/products",
-    is_active: true,
-    sort_order: 2,
-    metadata: {
-      subtitle: "Lighting upgrades for every drive",
-      ctaText: "Shop Head Lamps",
-      imageUrl: "https://images.unsplash.com/photo-1489824904134-891ab64532f1?q=80&w=2000&auto=format&fit=crop",
-    },
+    images: ["https://images.unsplash.com/photo-1489824904134-891ab64532f1?q=80&w=2000&auto=format&fit=crop"],
+    label: "Lighting upgrades for every drive",
+    ctaText: "Shop Head Lamps",
+    highlight: null,
   },
 ]
 
@@ -75,36 +55,22 @@ function extractSlidesFromBanners(banners: EcommerceBanner[]): CarouselSlide[] {
   const slides: CarouselSlide[] = []
 
   banners.forEach((banner, bannerIdx) => {
-    const meta = banner.metadata || {}
-    let imageUrls: string[] = []
-
-    if (Array.isArray(meta.images) && meta.images.length > 0) {
-      imageUrls = meta.images
-        .map((img: { url?: string; imageUrl?: string; src?: string } | string) => {
-          if (typeof img === "string") return img
-          if (img && typeof img === "object") return img.url || img.imageUrl || img.src || ""
-          return ""
-        })
-        .filter(Boolean)
-    }
-
-    if (imageUrls.length === 0 && meta.imageUrl) {
-      imageUrls = [meta.imageUrl]
-    }
-
-    if (imageUrls.length === 0) {
-      imageUrls = ["/vehicle-spare-parts.jpg"]
-    }
+    const imageUrls =
+      Array.isArray(banner.images) && banner.images.length > 0
+        ? banner.images
+        : ["/vehicle-spare-parts.jpg"]
 
     imageUrls.forEach((url, imgIdx) => {
       slides.push({
         slideId: `${banner.id || bannerIdx}-${imgIdx}`,
         bannerId: banner.id,
         name: banner.name,
-        notes: banner.notes,
+        description: banner.description,
         website: banner.website,
         imageUrl: url,
-        metadata: meta,
+        label: banner.label,
+        ctaText: banner.ctaText,
+        highlight: banner.highlight,
       })
     })
   })
@@ -114,9 +80,9 @@ function extractSlidesFromBanners(banners: EcommerceBanner[]): CarouselSlide[] {
 
 /* ===================== Pit Lane hero (Phase 2) =====================
  * Same data as before: /api/ecommerce-banners (managed by the ERP). Field mapping:
- *   eyebrow tag  ← metadata.badgeText || metadata.subtitle
- *   headline     ← name            description ← notes
- *   button       ← metadata.ctaText → website       sticker ← metadata.highlights[0]
+ *   eyebrow tag  ← label
+ *   headline     ← name            description ← description
+ *   button       ← ctaText → website       sticker ← highlight
  */
 function HeroSkeleton() {
   return (
@@ -155,8 +121,7 @@ function PitLaneHero({ slides }: { slides: CarouselSlide[] }) {
   }, [index, count, paused, reduced, go])
 
   const slide = slides[index]
-  const meta = slide.metadata || {}
-  const sticker = meta.highlights?.[0]
+  const sticker = slide.highlight
 
   return (
     <section className="mx-auto max-w-7xl px-3.5 pt-3 sm:px-6 sm:pt-5" aria-roledescription="carousel" aria-label="Featured offers">
@@ -215,8 +180,7 @@ function PitLaneHero({ slides }: { slides: CarouselSlide[] }) {
             the card always fits the longest banner, so changing slides never changes the height. */}
         <div className="relative z-10 grid px-5 pb-16 pt-[230px] sm:pt-[280px] md:w-[46%] md:px-8 md:pb-20 md:pt-12 lg:px-14">
           {slides.map((s, i) => {
-            const m = s.metadata || {}
-            const tag = m.badgeText || m.subtitle
+            const tag = s.label
             const active = i === index
             return (
               <div
@@ -232,9 +196,9 @@ function PitLaneHero({ slides }: { slides: CarouselSlide[] }) {
           <h2 className={`font-display text-[34px]/[0.95] uppercase [overflow-wrap:anywhere] sm:text-[42px]/[0.95] md:text-[48px]/[0.95] lg:text-[64px]/[0.95] ${active ? "animate-in fade-in slide-in-from-bottom-6 fill-mode-both delay-200 duration-700 motion-reduce:animate-none" : ""}`}>
             {s.name}
           </h2>
-          {s.notes && (
+          {s.description && (
             <p className={`mt-3 max-w-sm text-sm leading-relaxed text-zinc-300 md:mt-5 md:text-base ${active ? "animate-in fade-in slide-in-from-bottom-3 fill-mode-both delay-300 duration-500 motion-reduce:animate-none" : ""}`}>
-              {s.notes}
+              {s.description}
             </p>
           )}
           <Link
@@ -242,7 +206,7 @@ function PitLaneHero({ slides }: { slides: CarouselSlide[] }) {
             tabIndex={active ? undefined : -1}
             className={`group/cta relative mt-4 inline-flex h-12 w-fit shrink-0 items-center whitespace-nowrap gap-2 overflow-hidden rounded-md bg-mc-red px-6 text-sm font-black uppercase tracking-wide text-white transition-[background-color,transform] duration-150 hover:bg-mc-red-dark active:scale-[0.97] md:mt-7 md:h-[52px] md:text-[15px] ${active ? "animate-in fade-in slide-in-from-bottom-3 fill-mode-both delay-500 [animation-duration:500ms] motion-reduce:animate-none" : ""}`}
           >
-            {m.ctaText || "Shop Now"}
+            {s.ctaText || "Shop Now"}
             <ChevronRight className="h-4 w-4 transition-transform group-hover/cta:translate-x-1" />
           </Link>
               </div>
