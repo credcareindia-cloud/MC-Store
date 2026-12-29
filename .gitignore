@@ -27,3 +27,9 @@ yarn-error.log*
 next-env.d.ts
 # clerk configuration (can include secrets)
 /.clerk/
+# one-off data normalization files
+cart-wishlist-backup-*.jsonl
+checkpoint.json
+checkpoint.json.*.tmp
+cart-wishlist-checkpoint-*
+cart-wishlist-failed-ids*.jsonl
