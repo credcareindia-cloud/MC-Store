@@ -64,16 +64,28 @@ export async function withTransaction<T>(
 ): Promise<T> {
   const pool = getPool()
   const client = await pool.connect()
+  let discardClient = false
+  let rollbackFailure: unknown
   try {
     await client.query("BEGIN")
     const result = await fn(client)
     await client.query("COMMIT")
     return result
   } catch (err) {
-    await client.query("ROLLBACK")
+    try {
+      await client.query("ROLLBACK")
+    } catch (rollbackError) {
+      discardClient = true
+      rollbackFailure = rollbackError
+    }
     throw err
   } finally {
-    client.release()
+    if (discardClient) {
+      // Passing an error destroys the connection instead of returning it to the pool.
+      client.release(rollbackFailure instanceof Error ? rollbackFailure : new Error("Transaction rollback failed"))
+    } else {
+      client.release()
+    }
   }
 }
 

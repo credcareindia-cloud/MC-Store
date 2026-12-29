@@ -586,10 +586,12 @@ async function findLinkedUser(email: string, isClerkUser: boolean, userId: strin
 }
 
 // Function to generate order number
-async function generateOrderNumber(): Promise<string> {
+type OrderQuery = (strings: TemplateStringsArray, ...values: unknown[]) => Promise<any[]>
+
+async function generateOrderNumber(txSql: OrderQuery): Promise<string> {
   try {
     // Get the highest existing order number to continue sequence
-    const result = await sql`
+    const result = await txSql`
       SELECT order_number 
       FROM orders 
       WHERE order_number LIKE 'MC-%' 
@@ -609,9 +611,8 @@ async function generateOrderNumber(): Promise<string> {
     return `MC-${nextNumber}`
   } catch (error) {
     console.error('Error generating order number:', error)
-    // Fallback to timestamp-based number if database query fails
-    const timestamp = Date.now().toString().slice(-6)
-    return `MC-${10000 + parseInt(timestamp.slice(-4))}`
+    // A failed statement aborts the transaction, so do not continue with a fallback number.
+    throw error
   }
 }
 
@@ -824,10 +825,6 @@ export async function POST(request: Request) {
       currency: priced.currency,
     }
 
-    // Generate professional order number
-    const orderNumber = await generateOrderNumber()
-    console.log('Generated order number:', orderNumber)
-
     // Insert order with ALL required columns including order_number and final_total
     // The payment lock, reuse check and inserts run on one connection in one transaction.
     const order = await withTransaction(async (client) => {
@@ -839,6 +836,9 @@ export async function POST(request: Request) {
       }
       return (await client.query(text, values)).rows
     }
+    await client.query("SET LOCAL lock_timeout = '5s'")
+    await client.query("SET LOCAL statement_timeout = '15s'")
+
     if (orderData.paymentMethod === 'upi') {
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [verifiedPaymentId])
       const reused = await txSql`
@@ -850,7 +850,13 @@ export async function POST(request: Request) {
         throw new PaymentReuseError()
       }
     }
-    const [order] = await txSql`
+    let orderNumber = await generateOrderNumber(txSql)
+    let order: any
+    const maxOrderNumberAttempts = 10
+    for (let attempt = 1; attempt <= maxOrderNumberAttempts; attempt++) {
+    await client.query("SAVEPOINT order_number_insert")
+    try {
+    const [insertedOrder] = await txSql`
       INSERT INTO orders (
         order_number,
         user_id, clerk_user_id, customer_name, customer_email, customer_phone, 
@@ -888,6 +894,17 @@ export async function POST(request: Request) {
         'pending'
       ) RETURNING id, order_number
     `
+        order = insertedOrder
+        await client.query("RELEASE SAVEPOINT order_number_insert")
+        break
+    } catch (error) {
+        if (!isOrderNumberUniqueViolation(error)) throw error
+        await client.query("ROLLBACK TO SAVEPOINT order_number_insert")
+        await client.query("RELEASE SAVEPOINT order_number_insert")
+        if (attempt === maxOrderNumberAttempts) throw new OrderTransactionUnavailableError()
+        orderNumber = await generateOrderNumber(txSql)
+    }
+    }
 
     console.log('Order inserted with ID:', order.id)
 
@@ -931,6 +948,10 @@ export async function POST(request: Request) {
     }
 
     return order
+    }).catch((error: unknown) => {
+      const code = error && typeof error === "object" ? (error as { code?: unknown }).code : undefined
+      if (code === "55P03" || code === "57014") throw new OrderTransactionUnavailableError()
+      throw error
     })
 
     console.log('Order completed successfully')
@@ -962,6 +983,12 @@ export async function POST(request: Request) {
       currency: priced.currency
     })
   } catch (error) {
+    if (error instanceof OrderTransactionUnavailableError) {
+      return NextResponse.json(
+        { error: "The order could not be completed right now. Please try again shortly." },
+        { status: 503, headers: { "Retry-After": "5" } }
+      )
+    }
     if (error instanceof PaymentReuseError || isPaymentIdUniqueViolation(error)) {
       return NextResponse.json({ error: "This payment has already been used for an order" }, { status: 409 })
     }
@@ -1047,6 +1074,16 @@ export async function GET(request: Request) {
   }
 }
 class PaymentReuseError extends Error {}
+class OrderTransactionUnavailableError extends Error {}
+
+function isOrderNumberUniqueViolation(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false
+  const e = error as { code?: unknown; constraint?: unknown; table?: unknown; detail?: unknown }
+  if (e.code !== "23505") return false
+  if (e.constraint === "orders_order_number_key") return true
+  // Older databases may use a different name for the unique index on this column.
+  return e.table === "orders" && typeof e.detail === "string" && e.detail.startsWith("Key (order_number)=(")
+}
 
 /** Unique violation on the orders razorpay_payment_id index (scripts/021-orders-razorpay-payment-unique.sql). */
 function isPaymentIdUniqueViolation(error: unknown): boolean {
