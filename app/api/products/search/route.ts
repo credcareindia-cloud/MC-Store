@@ -5,6 +5,7 @@
  */
 import { NextResponse } from "next/server"
 import { searchProducts } from "@/lib/services/product-service"
+import { toPublicProduct } from "@/lib/serializers/public-product"
 
 export const dynamic = "force-dynamic"
 
@@ -45,7 +46,7 @@ export async function GET(request: Request) {
     const suggestions = Array.from(suggestionsSet).slice(0, 5)
 
     return NextResponse.json({
-      items: result.items,
+      items: result.items.map((item) => toPublicProduct(item as unknown as Record<string, unknown>)),
       total: result.total,
       query: result.query,
       suggestions,

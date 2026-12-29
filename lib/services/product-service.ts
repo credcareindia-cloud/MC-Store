@@ -19,6 +19,49 @@
  */
 
 import { query } from "@/lib/db"
+import { toPublicProduct, toPublicVariant, type PublicProduct, type PublicVariant } from "@/lib/serializers/public-product"
+
+
+// ── Explicit Public SQL Column Allowlists (never SELECT p.* or pv.*) ─────────
+// Internal columns (cost_price, wholesale_price, msp, purchase_price, supplier_*)
+// are intentionally excluded at the database layer.
+export const PUBLIC_PRODUCT_COLUMNS = `
+  p.id,
+  p.name,
+  p.category,
+  p.category_id,
+  p.description,
+  p.price,
+  p.barcode,
+  p.company_name,
+  p.color,
+  p.size,
+  p.attributes,
+  p.image_url,
+  p.image_urls,
+  p.video_url,
+  p.trending,
+  p.has_variants,
+  p.own_ecom_status,
+  p.created_at,
+  p.updated_at
+`.trim()
+
+export const PUBLIC_VARIANT_COLUMNS = `
+  pv.id,
+  pv.product_id,
+  pv.name,
+  pv.sku,
+  pv.barcode,
+  pv.color,
+  pv.size,
+  pv.price,
+  pv.mrp,
+  pv.image_url,
+  pv.image_urls,
+  pv.attributes,
+  pv.status
+`.trim()
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -40,8 +83,6 @@ export interface ErpVariant {
   size: string | null
   price: number          // selling price
   mrp: number | null     // compare-at (MRP)
-  msp: number | null     // minimum selling price
-  cost_price: number | null
   image_url: string | null
   image_urls: string[]
   attributes: Record<string, unknown>
@@ -56,7 +97,6 @@ export interface ErpProduct {
   category_id: number | null
   description: string | null
   price: number          // selling price
-  msp: number | null     // min selling price
   barcode: string | null
   company_name: string | null
   color: string | null
@@ -131,7 +171,7 @@ function mapVariant(row: Record<string, unknown>): any {
   const stock = toNumber(row.stock)
   const status = String(row.status ?? "active")
   
-  return {
+  return toPublicVariant({
     id: toNumber(row.id),
     product_id: toNumber(row.product_id),
     name: String(row.name ?? "Default"),
@@ -141,15 +181,11 @@ function mapVariant(row: Record<string, unknown>): any {
     size: row.size as string | null ?? null,
     price: price,
     mrp: mrp,
-    msp: row.msp !== null && row.msp !== undefined ? toNumber(row.msp) : null,
-    cost_price: row.cost_price !== null ? toNumber(row.cost_price) : null,
     image_url: typeof row.image_url === "string" && row.image_url.trim() !== "" ? row.image_url.trim() : null,
     image_urls: parseImageUrls(row.image_urls),
     attributes: parseAttributes(row.attributes),
     status: status,
     stock: stock,
-    
-    // Front-end compatibility properties:
     price_inr: mrp > 0 ? mrp : price,
     discount_inr: price,
     price_aed: parseFloat(((mrp > 0 ? mrp : price) / 22.5).toFixed(2)),
@@ -157,13 +193,12 @@ function mapVariant(row: Record<string, unknown>): any {
     available_inr: status === "active" && (price > 0 || mrp > 0),
     available_aed: status === "active" && (price > 0 || mrp > 0),
     stock_quantity: stock
-  }
+  })
 }
 
 function mapProduct(row: Record<string, unknown>, variants: any[] = []): any {
   const id = toNumber(row.id)
   const price = toNumber(row.price)
-  const msp = row.msp !== null ? toNumber(row.msp) : null
   const totalStock = toNumber(row.total_stock)
   const image_urls = parseImageUrls(row.image_urls)
   
@@ -178,7 +213,7 @@ function mapProduct(row: Record<string, unknown>, variants: any[] = []): any {
   let mappedVariants = variants.map(v => mapVariant(v))
   if (mappedVariants.length === 0) {
     // Synthesise default variant
-    mappedVariants = [{
+    mappedVariants = [toPublicVariant({
       id: id,
       product_id: id,
       name: "Default",
@@ -188,8 +223,6 @@ function mapProduct(row: Record<string, unknown>, variants: any[] = []): any {
       size: row.size as string | null ?? "",
       price: price,
       mrp: price,
-      msp: msp,
-      cost_price: null,
       image_url: main_image,
       image_urls: image_urls,
       attributes: {},
@@ -204,7 +237,7 @@ function mapProduct(row: Record<string, unknown>, variants: any[] = []): any {
       available_inr: true,
       available_aed: true,
       stock_quantity: totalStock
-    }]
+    })]
   }
 
   const firstVariant = mappedVariants[0]
@@ -212,7 +245,7 @@ function mapProduct(row: Record<string, unknown>, variants: any[] = []): any {
   const mrp_inr = (firstVariant?.price_inr && firstVariant.price_inr > 0) ? firstVariant.price_inr : mrp
   const mrp_aed = (firstVariant?.price_aed && firstVariant.price_aed > 0) ? firstVariant.price_aed : parseFloat((mrp / 22.5).toFixed(2))
 
-  return {
+  return toPublicProduct({
     id: id,
     name: String(row.name ?? ""),
     description: row.description as string | null ?? "",
@@ -245,7 +278,7 @@ function mapProduct(row: Record<string, unknown>, variants: any[] = []): any {
     created_at: row.created_at ? new Date(row.created_at as string).toISOString() : new Date().toISOString(),
     updated_at: row.updated_at ? new Date(row.updated_at as string).toISOString() : new Date().toISOString(),
     total_stock: totalStock
-  }
+  })
 }
 export const PRODUCT_ELIGIBILITY_SQL = `
   (p.own_ecom_status IS NULL OR p.own_ecom_status != 'not_listed')
@@ -356,7 +389,7 @@ export async function getProducts(filters: ProductFilters = {}): Promise<Product
   params.push(limit, offset)
   const productRows = await query<Record<string, unknown>>(`
     SELECT 
-      p.*,
+      ${PUBLIC_PRODUCT_COLUMNS},
       pc.name AS category_name,
       COUNT(*) OVER()::int AS total_count,
       COALESCE(
@@ -397,7 +430,7 @@ async function batchGetVariants(productIds: number[]): Promise<Record<number, Er
 
   const variantRows = await query<Record<string, unknown>>(`
     SELECT 
-      pv.*,
+      ${PUBLIC_VARIANT_COLUMNS},
       (
         CASE 
           WHEN EXISTS (
@@ -467,7 +500,7 @@ export async function getProductById(id: number): Promise<ErpProduct | null> {
 
   const rows = await query<Record<string, unknown>>(`
     SELECT 
-      p.*,
+      ${PUBLIC_PRODUCT_COLUMNS},
       pc.name AS category_name,
       COUNT(*) OVER()::int AS total_count,
       (
@@ -507,7 +540,7 @@ export async function getProductById(id: number): Promise<ErpProduct | null> {
 
   const variantRows = await query<Record<string, unknown>>(`
     SELECT 
-      pv.*,
+      ${PUBLIC_VARIANT_COLUMNS},
       (
         CASE 
           WHEN EXISTS (
@@ -569,7 +602,7 @@ export async function getRelatedProducts(categoryId: number | null, excludeId: n
 
   const rows = await query<Record<string, unknown>>(`
     SELECT 
-      p.*,
+      ${PUBLIC_PRODUCT_COLUMNS},
       pc.name AS category_name,
       COUNT(*) OVER()::int AS total_count,
       (
@@ -673,7 +706,7 @@ export async function searchProducts(
 
   const rows = await query<Record<string, unknown>>(`
     SELECT 
-      p.*,
+      ${PUBLIC_PRODUCT_COLUMNS},
       pc.name AS category_name,
       COUNT(*) OVER()::int AS total_count,
       (
@@ -752,7 +785,7 @@ export async function getTrendingProducts(limitOrFilters: number | ProductFilter
       SELECT COALESCE(MAX(created_at), NOW()) as max_date FROM sales
     )
     SELECT 
-      p.*,
+      ${PUBLIC_PRODUCT_COLUMNS},
       pc.name AS category_name,
       COUNT(*) OVER()::int AS total_count,
       (

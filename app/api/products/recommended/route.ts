@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getRelatedProducts } from "@/lib/services/product-service"
+import { toPublicProduct } from "@/lib/serializers/public-product"
 
 export async function GET(request: NextRequest) {
   try {
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest) {
     )
 
     return NextResponse.json({ 
-      products,
+      products: products.map((p) => toPublicProduct(p as unknown as Record<string, unknown>)),
       total: products.length 
     })
   } catch (error) {

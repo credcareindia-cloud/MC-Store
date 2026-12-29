@@ -11,6 +11,7 @@
  */
 import { NextResponse } from "next/server"
 import { getProducts, getTrendingProducts } from "@/lib/services/product-service"
+import { toPublicProduct } from "@/lib/serializers/public-product"
 
 export const dynamic = "force-dynamic"
 
@@ -53,7 +54,7 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json({
-      items: result.items,
+      items: result.items.map((item) => toPublicProduct(item as unknown as Record<string, unknown>)),
       total: result.total,
       page: result.page,
       limit: result.limit,
