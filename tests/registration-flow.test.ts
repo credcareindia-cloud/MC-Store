@@ -7,6 +7,7 @@ import crypto, { randomBytes } from "node:crypto"
 import { createRequire } from "node:module"
 import ts from "typescript"
 import bcrypt from "bcryptjs"
+import { PHONE_SIGNUP_ENABLED } from "../lib/config/signup.ts"
 
 const root = process.cwd()
 const nodeRequire = createRequire(path.join(root, "package.json"))
@@ -93,7 +94,7 @@ async function query(text: string, p: any[]): Promise<Row[]> {
   if (q.startsWith("INSERT INTO users")) {
     let row: Row
     if (q.includes("(email, phone, name, password_hash, email_verified)")) {
-      row = { email: p[0], phone: p[1], name: p[2], password_hash: q.includes("VALUES ($1, $2, $3, NULL, NULL)") ? null : p[3], email_verified: q.includes("CURRENT_TIMESTAMP") ? new Date() : null }
+      row = { email: p[0], phone: q.includes("VALUES ($1, NULL, $2, NULL, NULL)") ? null : p[1], name: p[2], password_hash: q.includes("VALUES ($1, NULL, $2, NULL, NULL)") ? null : p[3], email_verified: q.includes("CURRENT_TIMESTAMP") ? new Date() : null }
     } else if (q.includes("(email, name, email_verified)")) {
       row = { email: p[0], phone: null, name: p[1], password_hash: null, email_verified: new Date() }
     } else {
@@ -254,7 +255,7 @@ async function call(browser: Browser, route: string, body: Record<string, unknow
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   }))
-  return { status: response.status, data: await response.json() as any }
+  return { status: response.status, data: await response.json() as any, setCookie: response.headers.get("set-cookie") }
 }
 
 const EMAIL = "customer@example.com"
@@ -522,3 +523,100 @@ test("registration and verification stop when signing configuration is missing",
   assert.equal(users[0].email_verified, null)
   assert.equal(browser.sessionWrites().length, 0)
 })
+
+test("phone-only and non-email sign-up requests are rejected without creating an account or session", async () => {
+  const bodies: Record<string, unknown>[] = [
+    { identifier: "9000000000" },
+    { phone: "9000000000" },
+    { identifier: "+91 9000000000" },
+    { identifier: "9000000000", email: EMAIL },
+    { identifier: "not-an-email" },
+    { identifier: "customer@" },
+    { identifier: "@example.com" },
+    { identifier: "customer@example" },
+    { identifier: "customer@@example.com" },
+    { identifier: "customer name@example.com" },
+    { identifier: "   " },
+    { identifier: 9000000000 },
+    { identifier: { email: EMAIL } },
+    {},
+  ];
+
+  for (const body of bodies) {
+    const browser = new Browser();
+    const result = await call(browser, "register", { name: "Customer", password: FIRST, ...body });
+    assert.equal(result.status, 400, JSON.stringify(body));
+    assert.deepEqual(result.data, { error: "Please sign up with your email address." });
+    assert.equal(users.length, 0);
+    assert.equal(pending.length, 0);
+    assert.equal(otps.length, 0);
+    assert.equal(browser.writes.length, 0);
+    assert.equal(result.setCookie, null);
+  }
+});
+
+test("email registration ignores an optional phone number", async () => {
+  const browser = new Browser();
+  const result = await call(browser, "register", {
+    name: "Customer",
+    identifier: EMAIL,
+    password: FIRST,
+    phone: "9000000000",
+  });
+  assert.equal(result.status, 200);
+  assert.equal(users.length, 1);
+  assert.equal(users[0].phone, null);
+  assert.equal(browser.sessionWrites().length, 0);
+
+  assert.equal((await verify(browser)).status, 200);
+  assert.equal(users[0].phone, null);
+  assert.equal(await matches(FIRST), true);
+
+  const byPhone = await call(new Browser(), "login", { identifier: "9000000000", password: FIRST });
+  assert.equal(byPhone.status, 401);
+  const byEmail = await call(new Browser(), "login", { identifier: EMAIL, password: FIRST });
+  assert.equal(byEmail.status, 200);
+});
+
+test("existing phone-only accounts can still sign in with their password", async () => {
+  users.push({
+    id: nextId++, email: null, phone: "9000000000", name: "Customer",
+    password_hash: await bcrypt.hash(FIRST, 4), email_verified: new Date(),
+  });
+  const browser = new Browser();
+  const result = await call(browser, "login", { identifier: "9000000000", password: FIRST });
+  assert.equal(result.status, 200);
+  assert.equal(result.data.user.id, users[0].id);
+  assert.equal(browser.sessionWrites().length, 1);
+});
+
+test("other sign-in routes do not create phone-only accounts", async () => {
+  const browser = new Browser();
+  const google = await call(browser, "google", { phone: "9000000000", email: EMAIL });
+  assert.equal(google.status, 503);
+
+  const sent = await call(browser, "send-otp", { email: "9000000000" });
+  assert.equal(sent.status, 400);
+
+  const verified = await call(browser, "verify-otp", { email: "9000000000", otp: "123456" });
+  assert.equal(verified.status, 400);
+
+  assert.equal(users.length, 0);
+  assert.equal(browser.writes.length, 0);
+});
+
+test("sign-up form uses email only and existing sign-in keeps its phone option", () => {
+  assert.equal(PHONE_SIGNUP_ENABLED, false);
+  const config = fs.readFileSync(path.join(root, "lib/config/signup.ts"), "utf8");
+  assert.match(config, /export const PHONE_SIGNUP_ENABLED(?:\s*:\s*boolean)?\s*=\s*false/);
+  assert.doesNotMatch(config, /process\.env/);
+
+  const modal = fs.readFileSync(path.join(root, "components/auth/login-modal.tsx"), "utf8");
+  const signup = modal.slice(modal.indexOf('<form onSubmit={handleRegister}'), modal.indexOf('id="register-password"'));
+  assert.match(signup, /PHONE_SIGNUP_ENABLED \? "Email or phone" : "Email address"/);
+  assert.match(signup, /type=\{PHONE_SIGNUP_ENABLED \? "text" : "email"\}/);
+  assert.match(signup, /Sign up with your email/);
+
+  const signin = modal.slice(modal.indexOf('<form onSubmit={handlePasswordLogin}'), modal.indexOf('id="register-name"'));
+  assert.match(signin, /Email or phone/);
+});
