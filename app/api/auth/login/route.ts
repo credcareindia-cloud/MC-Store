@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireRegistrationStorage, startRegistrationSession } from "@/lib/auth/registration-session";
 import { sql } from "@/lib/database";
 import { cookies } from "next/headers";
 import { SignJWT } from "jose";
@@ -65,6 +66,55 @@ export async function POST(request: Request) {
       }, { status: 401 });
     }
 
+    // Accounts awaiting email verification never receive a login session here.
+    if (user.email && !user.email_verified) {
+      await requireRegistrationStorage();
+      const pending = await sql`
+        SELECT name, password_hash
+        FROM pending_registrations
+        WHERE user_id = ${user.id}
+          AND LOWER(email) = LOWER(${user.email})
+          AND expires_at > NOW()
+        ORDER BY id DESC
+        LIMIT 5
+      `;
+
+      for (const registration of pending) {
+        if (await bcrypt.compare(password, registration.password_hash)) {
+          await startRegistrationSession({
+            userId: user.id,
+            email: user.email,
+            name: registration.name,
+            passwordHash: registration.password_hash,
+          });
+          return NextResponse.json({
+            error: "Please verify your email address before logging in",
+            requiresVerification: true,
+            email: user.email,
+          }, { status: 403 });
+        }
+      }
+
+      // Allow accounts created before this flow to confirm their chosen password.
+      if (user.password_hash && await bcrypt.compare(password, user.password_hash)) {
+        await startRegistrationSession({
+          userId: user.id,
+          email: user.email,
+          name: user.name,
+          passwordHash: user.password_hash,
+        });
+        return NextResponse.json({
+          error: "Please verify your email address before logging in",
+          requiresVerification: true,
+          email: user.email,
+        }, { status: 403 });
+      }
+
+      return NextResponse.json({
+        error: "Invalid email/phone or password"
+      }, { status: 401 });
+    }
+
     if (!user.password_hash) {
       return NextResponse.json({ 
         error: "No password set for this account. Please register or reset your password." 
@@ -77,14 +127,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ 
         error: "Invalid email/phone or password" 
       }, { status: 401 });
-    }
-
-    if (user.email && !user.email_verified) {
-      return NextResponse.json({
-        error: "Please verify your email address before logging in",
-        requiresVerification: true,
-        email: user.email,
-      }, { status: 403 });
     }
 
     const token = await new SignJWT({

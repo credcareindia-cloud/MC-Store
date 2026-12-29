@@ -19,7 +19,7 @@ interface AuthContextType {
   loginWithPassword: (identifier: string, password: string) => Promise<{ requiresVerification?: boolean; email?: string }>
   registerWithPassword: (name: string, identifier: string, password: string) => Promise<{ requiresVerification?: boolean; email?: string }>
   loginWithGoogle: (data: { credential?: string; token?: string; email?: string; name?: string; image?: string }) => Promise<void>
-  login: (email: string, otp: string, name?: string) => Promise<void>
+  login: (email: string, otp: string, name?: string) => Promise<{ requiresPasswordSetup?: boolean }>
   register: (email: string, otp: string, name: string, password: string) => Promise<void>
   logout: () => Promise<void>
   sendOTP: (email: string) => Promise<{ success: boolean; message: string; otp?: string }>
@@ -120,6 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error(data.error || "Failed to verify OTP")
     }
     setUser(data.user)
+    return { requiresPasswordSetup: data.requiresPasswordSetup === true }
   }
 
   const register = async (email: string, otp: string, name: string, password: string) => {

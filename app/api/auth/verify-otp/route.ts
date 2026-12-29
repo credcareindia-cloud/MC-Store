@@ -1,7 +1,13 @@
+
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/database";
 import { cookies } from "next/headers";
 import { SignJWT } from "jose";
+import {
+  clearRegistrationSession,
+  readRegistrationSession,
+  requireRegistrationStorage,
+} from "@/lib/auth/registration-session";
 import { MAX_OTP_ATTEMPTS, verifyOTPHash } from "@/lib/otp";
 
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || "your-secret-key-change-in-production");
@@ -25,6 +31,7 @@ async function ensureAuthSchema() {
 export async function POST(request: Request) {
   try {
     await ensureAuthSchema();
+    await requireRegistrationStorage();
 
     const { email, otp, name } = await request.json();
     const normalizedEmail = (email || "").trim();
@@ -68,6 +75,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid verification code" }, { status: 400 });
     }
 
+    const consumed = await sql`
+      DELETE FROM user_otps
+      WHERE id = ${otpRecord.id} AND is_used = FALSE AND expires_at > NOW()
+      RETURNING id
+    `;
+    if (consumed.length === 0) {
+      return NextResponse.json({ error: "Invalid or expired OTP" }, { status: 400 });
+    }
     await sql`DELETE FROM user_otps WHERE LOWER(email) = LOWER(${normalizedEmail})`;
 
     const existingUsers = await sql`
@@ -78,16 +93,52 @@ export async function POST(request: Request) {
     `;
 
     let user;
+    let requiresPasswordSetup = false;
     if (existingUsers.length > 0) {
+      const existing = existingUsers[0];
+      const sessionHash = await readRegistrationSession(existing.id, existing.email);
+
+      // Pre-verification password handling: retain only the password supplied
+      // by the registration session that completes verification.
       const [updated] = await sql`
-        UPDATE users
-        SET email_verified = CURRENT_TIMESTAMP,
-            name = COALESCE(${name || null}, name),
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = ${existingUsers[0].id}
-        RETURNING id, email, phone, name, email_verified, created_at, image
+        WITH pending AS (
+          SELECT password_hash, name
+          FROM pending_registrations
+          WHERE session_hash = ${sessionHash ?? ""}
+            AND user_id = ${existing.id}
+            AND LOWER(email) = LOWER(${existing.email})
+            AND expires_at > NOW()
+          LIMIT 1
+        ),
+        updated AS (
+          UPDATE users u
+          SET email_verified = COALESCE(u.email_verified, CURRENT_TIMESTAMP),
+              password_hash = CASE
+                WHEN u.email_verified IS NOT NULL THEN u.password_hash
+                ELSE (SELECT password_hash FROM pending)
+              END,
+              name = COALESCE(
+                ${name || null}::varchar,
+                CASE WHEN u.email_verified IS NULL THEN (SELECT name FROM pending) ELSE NULL END,
+                u.name
+              ),
+              updated_at = CURRENT_TIMESTAMP
+          WHERE u.id = ${existing.id}
+            AND LOWER(u.email) = LOWER(${normalizedEmail})
+          RETURNING u.id, u.email, u.phone, u.name, u.email_verified, u.created_at, u.image, u.password_hash
+        ),
+        removed AS (
+          DELETE FROM pending_registrations
+          WHERE user_id IN (SELECT id FROM updated)
+          RETURNING id
+        )
+        SELECT * FROM updated
       `;
+      if (!updated) {
+        return NextResponse.json({ error: "Failed to verify OTP" }, { status: 500 });
+      }
       user = updated;
+      requiresPasswordSetup = !existing.email_verified && !updated.password_hash;
     } else {
       const [created] = await sql`
         INSERT INTO users (email, name, email_verified)
@@ -116,8 +167,11 @@ export async function POST(request: Request) {
       path: "/",
     });
 
+    await clearRegistrationSession();
+
     return NextResponse.json({
       success: true,
+      ...(requiresPasswordSetup ? { requiresPasswordSetup: true } : {}),
       user: {
         id: user.id,
         email: user.email,

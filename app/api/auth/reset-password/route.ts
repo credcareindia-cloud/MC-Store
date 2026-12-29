@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { sql } from "@/lib/database"
 import bcrypt from "bcryptjs"
 import crypto from "crypto"
+import { requireRegistrationTable } from "@/lib/auth/registration-session"
 
 export async function POST(request: Request) {
   try {
@@ -37,15 +38,37 @@ export async function POST(request: Request) {
     // Hash the new password
     const hashedPassword = await bcrypt.hash(password, 12)
 
-    // Update user password and clear reset token
-    await sql`
-      UPDATE users
-      SET password_hash = ${hashedPassword},
-          reset_token = NULL,
-          reset_token_expiry = NULL,
-          updated_at = NOW()
-      WHERE id = ${user.id}
-    `
+    // The emailed reset link confirms control of the email address.
+    await requireRegistrationTable();
+    const updated = await sql`
+      WITH updated AS (
+        UPDATE users
+        SET password_hash = ${hashedPassword},
+            email_verified = CASE
+              WHEN email IS NOT NULL THEN COALESCE(email_verified, CURRENT_TIMESTAMP)
+              ELSE email_verified
+            END,
+            reset_token = NULL,
+            reset_token_expiry = NULL,
+            updated_at = NOW()
+        WHERE id = ${user.id}
+          AND reset_token = ${tokenHash}
+          AND reset_token_expiry > NOW()
+        RETURNING id
+      ),
+      removed AS (
+        DELETE FROM pending_registrations
+        WHERE user_id IN (SELECT id FROM updated)
+        RETURNING id
+      )
+      SELECT id FROM updated
+    `;
+
+    if (updated.length === 0) {
+      return NextResponse.json({
+        error: "Invalid or expired reset token"
+      }, { status: 400 });
+    }
 
     return NextResponse.json({
       success: true,
