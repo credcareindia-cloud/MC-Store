@@ -30,6 +30,11 @@ export interface CheckoutLineInput {
   [key: string]: unknown
 }
 
+export interface GuestContact {
+  email?: unknown
+  phone?: unknown
+}
+
 export interface CheckoutInput {
   items?: unknown
   currency?: unknown
@@ -140,7 +145,9 @@ export function productSellingPrice(row: { price: unknown }, currency: Currency)
 
 /** Delivery fee rules copied from the order page and the existing orders route. */
 export function calculateDeliveryFee(orderType: unknown, currency: Currency, subtotal: number, deliveryState: unknown): number {
-  if (orderType !== "delivery") return 0
+  // Charge delivery unless the order is an explicit pickup.
+  const type = String(orderType ?? "").toLowerCase()
+  if (type === "pickup" || type === "takeaway") return 0
   if (currency === "AED") {
     if (subtotal >= 200) return 0
     if (subtotal >= 50) return 10
@@ -247,6 +254,18 @@ async function priceLine(item: CheckoutLineInput, index: number, currency: Curre
   }
 }
 
+export function normalizeGuestEmail(v: unknown): string | null {
+  if (typeof v !== "string") return null
+  const e = v.trim().toLowerCase()
+  return e.includes("@") ? e : null
+}
+
+export function normalizeGuestPhone(v: unknown): string | null {
+  if (typeof v !== "string" && typeof v !== "number") return null
+  const digits = String(v).replace(/\D/g, "")
+  return digits.length >= 6 ? "guest-phone:" + digits : null
+}
+
 function parseJsonArray(v: unknown): string[] | null {
   if (v === null || v === undefined || v === "") return null
   try {
@@ -280,7 +299,8 @@ async function evaluateOfferCoupon(
   subtotal: number,
   currency: Currency,
   lines: PricedLine[],
-  user: SessionUser | null
+  user: SessionUser | null,
+  guest?: GuestContact | null
 ): Promise<AppliedCoupon | null> {
   const offers = await sql`
     SELECT * FROM offers
@@ -344,26 +364,44 @@ async function evaluateOfferCoupon(
     throw new CheckoutPricingError("Coupon is not valid for this shop", 400)
   }
 
-  if (user) {
-    const uid = String(user.userId)
-    if (perUser) {
+  // Usage limits apply to signed-in customers and guests alike.
+  if (perUser) {
+    let used = 0
+    if (user) {
+      const uid = String(user.userId)
       const usage = await sql`
-        SELECT COALESCE(usage_count, 0) AS usage_count
+        SELECT COALESCE(SUM(usage_count), 0) AS usage_count
         FROM offer_usage
         WHERE offer_id = ${matchedOffer.id} AND user_id = ${uid}
       `
-      const used = usage.length > 0 ? parseInt(usage[0].usage_count) : 0
-      if (used >= perUser) throw new CheckoutPricingError("Coupon usage limit reached", 400)
-    }
-    if (totalLimit) {
-      const total = await sql`
-        SELECT COUNT(*) AS total_usage
-        FROM offer_usage
-        WHERE offer_id = ${matchedOffer.id}
-      `
-      if (parseInt(total[0]?.total_usage ?? "0") >= totalLimit) {
-        throw new CheckoutPricingError("Coupon usage limit reached", 400)
+      used = parseInt(usage[0]?.usage_count ?? "0")
+    } else {
+      // Guests are keyed on the checkout email, or on the phone number when no email is given.
+      const guestEmail = normalizeGuestEmail(guest?.email)
+      const guestPhone = normalizeGuestPhone(guest?.phone)
+      if (guestEmail || guestPhone) {
+        const usage = await sql`
+          SELECT COALESCE(SUM(usage_count), 0) AS usage_count
+          FROM offer_usage
+          WHERE offer_id = ${matchedOffer.id}
+            AND (
+              (${guestEmail}::text IS NOT NULL AND LOWER(user_email) = ${guestEmail})
+              OR (${guestPhone}::text IS NOT NULL AND user_id = ${guestPhone})
+            )
+        `
+        used = parseInt(usage[0]?.usage_count ?? "0")
       }
+    }
+    if (used >= perUser) throw new CheckoutPricingError("Coupon usage limit reached", 400)
+  }
+  if (totalLimit) {
+    const total = await sql`
+      SELECT COALESCE(SUM(usage_count), 0) AS total_usage
+      FROM offer_usage
+      WHERE offer_id = ${matchedOffer.id}
+    `
+    if (parseInt(total[0]?.total_usage ?? "0") >= totalLimit) {
+      throw new CheckoutPricingError("Coupon usage limit reached", 400)
     }
   }
 
@@ -469,12 +507,13 @@ export async function resolveCoupon(
   subtotal: number,
   currency: Currency,
   lines: PricedLine[],
-  user: SessionUser | null
+  user: SessionUser | null,
+  guest?: GuestContact | null
 ): Promise<AppliedCoupon | null> {
   if (rawCode === null || rawCode === undefined || String(rawCode).trim() === "") return null
   const code = String(rawCode).toUpperCase().trim()
 
-  const tryOffer = () => evaluateOfferCoupon(code, subtotal, currency, lines, user)
+  const tryOffer = () => evaluateOfferCoupon(code, subtotal, currency, lines, user, guest)
   const tryWelcome = () => evaluateWelcomeCoupon(code, subtotal, currency, user)
 
   const order = couponType === "welcome" ? [tryWelcome, tryOffer] : [tryOffer, tryWelcome]
@@ -503,7 +542,10 @@ export async function calculateCheckoutTotals(input: CheckoutInput, user: Sessio
   const subtotal = roundMoney(lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0))
   const deliveryFee = calculateDeliveryFee(input.orderType, currency, subtotal, input.deliveryState)
   const taxAmount = 0
-  const coupon = await resolveCoupon(input.couponCode, input.couponType, subtotal, currency, lines, user)
+  const coupon = await resolveCoupon(input.couponCode, input.couponType, subtotal, currency, lines, user, {
+    email: input.customerEmail,
+    phone: input.customerPhone,
+  })
   const discountAmount = coupon ? Math.min(coupon.discountAmount, subtotal) : 0
   const total = roundMoney(Math.max(0, subtotal + deliveryFee + taxAmount - discountAmount))
 

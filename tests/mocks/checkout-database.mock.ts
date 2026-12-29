@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks"
 // In-memory database stand-in for checkout pricing tests.
 type Row = Record<string, any>
 
@@ -15,6 +16,7 @@ export const db: {
   ledgerEnabled: boolean
   ledger: Row[]
   failItemInsert: boolean
+  enforceUniquePaymentId: boolean
 } = {
   products: [],
   variants: [],
@@ -29,6 +31,7 @@ export const db: {
   ledgerEnabled: false,
   ledger: [],
   failItemInsert: false,
+  enforceUniquePaymentId: false,
 }
 
 export function resetDb() {
@@ -45,6 +48,7 @@ export function resetDb() {
   db.ledgerEnabled = false
   db.ledger = []
   db.failItemInsert = false
+  db.enforceUniquePaymentId = false
 }
 
 function render(strings: TemplateStringsArray, values: unknown[]) {
@@ -87,7 +91,9 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
   if (/INSERT INTO offer_usage_orders/i.test(t)) {
     const dup = db.ledger.find((l) => Number(l.order_id) === Number(params[0]) && l.coupon_kind === params[1] && Number(l.coupon_ref_id) === Number(params[2]))
     if (dup) return []
-    db.ledger.push({ order_id: params[0], coupon_kind: params[1], coupon_ref_id: params[2] })
+    const ledgerRow = { order_id: params[0], coupon_kind: params[1], coupon_ref_id: params[2] }
+    db.ledger.push(ledgerRow)
+    txContext.getStore()?.added.ledger.push(ledgerRow)
     return [{ order_id: params[0] }]
   }
   if (/^SELECT id FROM offer_usage/i.test(t)) {
@@ -105,7 +111,9 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
     return []
   }
   if (/INSERT INTO offer_usage/i.test(t)) {
-    db.offerUsage.push({ id: db.offerUsage.length + 1, offer_id: params[0], user_id: params[1], user_email: params[2], order_id: params[3], usage_count: 1 })
+    const usageRow = { id: db.offerUsage.length + 1, offer_id: params[0], user_id: params[1], user_email: params[2], order_id: params[3], usage_count: 1 }
+    db.offerUsage.push(usageRow)
+    txContext.getStore()?.added.offerUsage.push(usageRow)
     return []
   }
   if (/^UPDATE welcome_coupons_used/i.test(t)) {
@@ -116,10 +124,29 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
   if (/INSERT INTO welcome_coupons_used/i.test(t)) {
     const row = db.welcomeUsed.find((u) => Number(u.user_id) === Number(params[0]) && Number(u.welcome_coupon_id) === Number(params[1]))
     if (row) row.is_redeemed = true
-    else db.welcomeUsed.push({ id: db.welcomeUsed.length + 1, user_id: params[0], welcome_coupon_id: params[1], is_redeemed: true })
+    else {
+      const welcomeRow = { id: db.welcomeUsed.length + 1, user_id: params[0], welcome_coupon_id: params[1], is_redeemed: true }
+      db.welcomeUsed.push(welcomeRow)
+      txContext.getStore()?.added.welcomeUsed.push(welcomeRow)
+    }
     return []
   }
   if (/FROM offers/i.test(t)) return db.offers
+  if (/FROM offer_usage/i.test(t) && /SUM\(usage_count\)/i.test(t) && /LOWER\(user_email\)/i.test(t)) {
+    const rows = db.offerUsage.filter((u) => Number(u.offer_id) === Number(params[0]) && (
+      (params[1] != null && String(u.user_email ?? "").toLowerCase() === String(params[1])) ||
+      (params[3] != null && String(u.user_id) === String(params[3]))
+    ))
+    return [{ usage_count: rows.reduce((n, u) => n + Number(u.usage_count ?? 0), 0) }]
+  }
+  if (/FROM offer_usage/i.test(t) && /SUM\(usage_count\)/i.test(t) && /user_id = /i.test(t)) {
+    const rows = db.offerUsage.filter((u) => Number(u.offer_id) === Number(params[0]) && String(u.user_id) === String(params[1]))
+    return [{ usage_count: rows.reduce((n, u) => n + Number(u.usage_count ?? 0), 0) }]
+  }
+  if (/FROM offer_usage/i.test(t) && /SUM\(usage_count\)/i.test(t)) {
+    const rows = db.offerUsage.filter((u) => Number(u.offer_id) === Number(params[0]))
+    return [{ total_usage: rows.reduce((n, u) => n + Number(u.usage_count ?? 0), 0) }]
+  }
   if (/FROM offer_usage/i.test(t) && /usage_count/i.test(t)) {
     return db.offerUsage.filter((u) => Number(u.offer_id) === Number(params[0]) && String(u.user_id) === String(params[1]))
   }
@@ -139,18 +166,34 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
     return [{ order_count: db.orders.filter((o) => String(o.user_id) === String(params[0]) || String(o.clerk_user_id) === String(params[1])).length }]
   }
   if (/SELECT order_number FROM orders/i.test(t)) return []
-  if (/SELECT id FROM orders WHERE razorpay_payment_id/i.test(t)) {
-    return db.orders.filter((o) => o.razorpay_payment_id === params[0]).map((o) => ({ id: o.id }))
+  if (/FROM orders/i.test(t) && /razorpay_payment_id = \$1 OR payment_id = \$2/i.test(t)) {
+    return db.orders
+      .filter((o) => (o.razorpay_payment_id != null && o.razorpay_payment_id === params[0]) || (o.payment_id != null && o.payment_id === params[1]))
+      .map((o) => ({ id: o.id }))
   }
   if (/INSERT INTO orders/i.test(t)) {
     const id = db.orders.length + 1
-    const row = { id, order_number: params[0], params }
+    const rzp = params[11] ?? null
+    if (db.enforceUniquePaymentId && rzp != null) {
+      // Simulate the check-then-insert race: yield so parallel requests both pass the reuse check.
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      if (db.orders.some((o) => o.razorpay_payment_id === rzp)) {
+        const err: any = new Error("duplicate key value violates unique constraint")
+        err.code = "23505"
+        err.constraint = "orders_razorpay_payment_id_uidx"
+        throw err
+      }
+    }
+    const row = { id, order_number: params[0], params, payment_id: params[8] ?? null, razorpay_payment_id: rzp, payment_status: params[9] }
     db.orders.push(row)
+    txContext.getStore()?.added.orders.push(row)
     return [{ id, order_number: "MC-" + (10000 + id) }]
   }
   if (/INSERT INTO order_items/i.test(t)) {
     if (db.failItemInsert) throw new Error("mock item insert failure")
-    db.orderItems.push({ params })
+    const itemRow = { params }
+    db.orderItems.push(itemRow)
+    txContext.getStore()?.added.orderItems.push(itemRow)
     return []
   }
   if (/FROM settings/i.test(t)) return []
@@ -172,18 +215,27 @@ export async function query<T = Row>(text: string, params: unknown[] = []): Prom
   return (await runText(text, params)) as T[]
 }
 
-// Transaction stand-in: snapshots mutable tables and restores them on error.
+// Transaction stand-in: on failure removes only the rows this transaction added,
+// so rows committed by a concurrent transaction are kept.
+type Added = { orders: Row[]; orderItems: Row[]; offerUsage: Row[]; welcomeUsed: Row[]; ledger: Row[] }
+const txContext = new AsyncLocalStorage<{ added: Added }>()
+
 export async function withTransaction<T>(fn: (client: { query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }> }) => Promise<T>): Promise<T> {
-  const snapshot = JSON.stringify({ orders: db.orders, orderItems: db.orderItems, offerUsage: db.offerUsage, welcomeUsed: db.welcomeUsed, ledger: db.ledger })
+  const added: Added = { orders: [], orderItems: [], offerUsage: [], welcomeUsed: [], ledger: [] }
+  const usageBefore = new Map(db.offerUsage.map((u) => [u, { ...u }]))
+  const welcomeBefore = new Map(db.welcomeUsed.map((u) => [u, { ...u }]))
   try {
-    return await fn({ query: async (text: string, params: unknown[] = []) => ({ rows: await runText(text, params) }) })
+    return await txContext.run({ added }, () =>
+      fn({ query: async (text: string, params: unknown[] = []) => ({ rows: await runText(text, params) }) })
+    )
   } catch (err) {
-    const snap = JSON.parse(snapshot)
-    db.orders = snap.orders
-    db.orderItems = snap.orderItems
-    db.offerUsage = snap.offerUsage
-    db.welcomeUsed = snap.welcomeUsed
-    db.ledger = snap.ledger
+    db.orders = db.orders.filter((r) => !added.orders.includes(r))
+    db.orderItems = db.orderItems.filter((r) => !added.orderItems.includes(r))
+    db.ledger = db.ledger.filter((r) => !added.ledger.includes(r))
+    db.offerUsage = db.offerUsage.filter((r) => !added.offerUsage.includes(r))
+    db.welcomeUsed = db.welcomeUsed.filter((r) => !added.welcomeUsed.includes(r))
+    for (const u of db.offerUsage) if (usageBefore.has(u)) Object.assign(u, usageBefore.get(u))
+    for (const u of db.welcomeUsed) if (welcomeBefore.has(u)) Object.assign(u, welcomeBefore.get(u))
     throw err
   }
 }
