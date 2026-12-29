@@ -151,9 +151,13 @@ function parseImageUrls(raw: unknown): string[] {
 
 function parseAttributes(raw: unknown): Record<string, unknown> {
   if (!raw) return {}
-  if (typeof raw === "object" && !Array.isArray(raw)) return raw as Record<string, unknown>
+  // Objects and arrays are passed through; the public serializer decides the public shape.
+  if (typeof raw === "object") return raw as Record<string, unknown>
   if (typeof raw === "string") {
-    try { return JSON.parse(raw) } catch { /* ignore */ }
+    try {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === "object") return parsed
+    } catch { /* ignore */ }
   }
   return {}
 }

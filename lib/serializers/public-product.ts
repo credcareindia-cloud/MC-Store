@@ -84,7 +84,7 @@ export interface PublicVariant {
   mrp: number
   image_url: string | null
   image_urls: string[]
-  attributes: Record<string, unknown>
+  attributes: Record<string, unknown> | unknown[]
   status: string
   stock: number
   price_inr: number
@@ -120,7 +120,7 @@ export interface PublicProduct {
   is_available: boolean
   is_featured: boolean
   is_new: boolean
-  features: unknown[]
+  features: string[]
   specifications_text: string
   warranty_months: number
   brand: string
@@ -184,7 +184,11 @@ export const PUBLIC_NESTED_DETAIL_KEYS = [
   "height",
   "capacity",
   "compatibility",
+  "fit",
   "fitment",
+  "storage",
+  "storage_capacity",
+  "condition",
   "model",
   "brand",
   "type",
@@ -203,9 +207,14 @@ export const PUBLIC_NESTED_DETAIL_KEYS = [
   "specifications",
   "specification",
   "specs",
+  "key",
 ] as const
 
-const PUBLIC_NESTED_DETAIL_KEY_SET = new Set<string>(PUBLIC_NESTED_DETAIL_KEYS)
+// Matched case-insensitively, so "Color", "COLOR" and "color" are treated the same.
+const PUBLIC_NESTED_DETAIL_KEY_SET = new Set<string>(PUBLIC_NESTED_DETAIL_KEYS.map((k) => k.toLowerCase()))
+
+// Keys that can carry the attribute name in key/value style entries.
+const DETAIL_NAME_KEYS = new Set(["key", "name", "label", "title"])
 
 // Defense in depth: drop keys whose names match internal pricing terms at any depth.
 const INTERNAL_NESTED_KEY_PATTERN = new RegExp(
@@ -215,53 +224,240 @@ const INTERNAL_NESTED_KEY_PATTERN = new RegExp(
 
 const BLOCKED_OBJECT_KEYS = new Set(["__proto__", "prototype", "constructor"])
 
-function sanitizePublicNestedValue(value: unknown, depth: number): unknown {
+function isInternalDetailName(value: unknown): boolean {
+  if (typeof value !== "string") return false
+  const normalized = value.toLowerCase().replace(/[^a-z0-9]/g, "")
+  return INTERNAL_NESTED_KEY_PATTERN.test(value) || /supplier|vendor|internal|private|notes?$/.test(normalized)
+}
+
+function normalizeDetailName(name: string): string {
+  return name.trim().toLowerCase()
+}
+
+function isPublicDetailName(name: unknown): name is string {
+  if (typeof name !== "string") return false
+  return PUBLIC_NESTED_DETAIL_KEY_SET.has(normalizeDetailName(name)) && !isInternalDetailName(name)
+}
+
+/** Parse up to two JSON encodings. Malformed or more deeply encoded data is dropped. */
+const INVALID_DETAIL = Symbol("invalid detail")
+
+function parseJsonContainer(value: unknown): unknown {
+  if (typeof value !== "string") return value
+  let current: unknown = value
+  let encodings = 0
+  while (typeof current === "string") {
+    const trimmed = current.trim()
+    if (!(trimmed.startsWith("{") || trimmed.startsWith("[") || trimmed.startsWith('"'))) return current
+    if (encodings >= 2) return INVALID_DETAIL
+    try {
+      current = JSON.parse(trimmed)
+    } catch {
+      return INVALID_DETAIL
+    }
+    encodings++
+  }
+  return current
+}
+
+/**
+ * entry: an item that may be a named attribute (pair or key/value object).
+ * root: the top-level attributes value.
+ * container: a collection of named attributes, such as specifications.
+ * values: the value of an accepted attribute, such as a list of colors.
+ * feature: a product feature, which may be a descriptive label.
+ */
+type DetailMode = "entry" | "root" | "container" | "values" | "feature"
+
+const DETAIL_CONTAINER_KEYS = new Set(["features", "specifications", "specification", "specs"])
+
+function childMode(name: string, parent: DetailMode): DetailMode {
+  if (DETAIL_CONTAINER_KEYS.has(normalizeDetailName(name))) {
+    return parent === "feature" ? "feature" : "container"
+  }
+  return "values"
+}
+
+function isPair(value: unknown): value is [string, unknown] {
+  return Array.isArray(value) && value.length === 2 && typeof value[0] === "string"
+}
+
+function sanitizePair(pair: [string, unknown], depth: number, parent: DetailMode): unknown {
+  const [name, nested] = pair
+  if (!isPublicDetailName(name)) return undefined
+  const cleaned = sanitizePublicNestedValue(nested, depth + 1, childMode(name, parent))
+  return cleaned === undefined ? undefined : [name, cleaned]
+}
+
+function sanitizePublicNestedValue(value: unknown, depth: number, mode: DetailMode = "entry"): unknown {
   if (depth > 6) return undefined
+  value = parseJsonContainer(value)
+  if (value === INVALID_DETAIL) return undefined
   if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return value
   }
   if (Array.isArray(value)) {
-    return value
-      .map((item) => sanitizePublicNestedValue(item, depth + 1))
-      .filter((item) => item !== undefined)
+    if (isPair(value)) {
+      if (mode !== "values") return sanitizePair(value, depth, mode)
+      // Direct values of an accepted attribute, e.g. color: ["Red", "Blue"].
+      if (isInternalDetailName(value[0])) return undefined
+    }
+
+    const out: unknown[] = []
+    for (const item of value) {
+      const parsed = parseJsonContainer(item)
+      if (parsed === INVALID_DETAIL) continue
+      let cleaned: unknown
+      if (isPair(parsed)) {
+        cleaned = sanitizePair(parsed, depth + 1, mode)
+      } else {
+        const next: DetailMode = mode === "feature" || mode === "values" ? mode : "entry"
+        cleaned = sanitizePublicNestedValue(parsed, depth + 1, next)
+      }
+      if (cleaned !== undefined) out.push(cleaned)
+    }
+    return out
   }
   if (value && typeof value === "object") {
+    const source = value as Record<string, unknown>
+    const entries = Object.entries(source)
+    const names = entries.filter(([key]) => DETAIL_NAME_KEYS.has(normalizeDetailName(key)))
+    const hasKey = entries.some(([key]) => normalizeDetailName(key) === "key")
+    const hasValue = entries.some(([key]) => normalizeDetailName(key) === "value")
+    const isNamedEntry =
+      names.length > 0 &&
+      (hasKey || hasValue || mode === "entry" || mode === "container" || mode === "feature")
+    const descriptiveFeature = mode === "feature" && !hasKey && !hasValue
+
+    for (const [, nested] of names) {
+      let name = nested
+      if (typeof name === "string") {
+        const parsedName = parseJsonContainer(name)
+        if (parsedName === INVALID_DETAIL) return undefined
+        name = parsedName
+      }
+      if (isInternalDetailName(name)) return undefined
+      if (isNamedEntry && !descriptiveFeature && !isPublicDetailName(name)) return undefined
+      if (descriptiveFeature && (name !== null && typeof name === "object")) return undefined
+    }
+
     const out: Record<string, unknown> = {}
-    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
-      if (BLOCKED_OBJECT_KEYS.has(key)) continue
-      if (!PUBLIC_NESTED_DETAIL_KEY_SET.has(key)) continue
-      if (INTERNAL_NESTED_KEY_PATTERN.test(key)) continue
-      const cleaned = sanitizePublicNestedValue(nested, depth + 1)
+    for (const [key, nested] of entries) {
+      if (BLOCKED_OBJECT_KEYS.has(key) || BLOCKED_OBJECT_KEYS.has(normalizeDetailName(key))) continue
+      const normalized = normalizeDetailName(key)
+      if (!PUBLIC_NESTED_DETAIL_KEY_SET.has(normalized)) continue
+      if (isInternalDetailName(key)) continue
+
+      let next: DetailMode = childMode(key, mode)
+      if (isNamedEntry && (normalized === "value")) {
+        // The named attribute determines how its value is read.
+        const primary = names.find(([, n]) => typeof n === "string")
+        next = primary ? childMode(primary[1] as string, mode) : "values"
+      }
+      const cleaned = sanitizePublicNestedValue(nested, depth + 1, next)
       if (cleaned !== undefined) out[key] = cleaned
     }
+    // An entry whose identifying name was removed must not keep its value.
+    const originalNames = names.length
+    const remainingNames = Object.keys(out).filter((k) => DETAIL_NAME_KEYS.has(normalizeDetailName(k))).length
+    if (isNamedEntry && originalNames > 0 && remainingNames === 0) return undefined
     return out
   }
   return undefined
 }
 
-/** Allowlisted copy of a variant attributes object. */
-export function toPublicAttributes(raw: unknown): Record<string, unknown> {
-  const cleaned = sanitizePublicNestedValue(toPlainObject(raw), 0)
+/**
+ * Allowlisted copy of variant attributes.
+ * Accepts an object, an array (of objects or key/value pairs) or a JSON string
+ * holding either shape, and keeps the original public shape.
+ */
+export function toPublicAttributes(raw: unknown): Record<string, unknown> | unknown[] {
+  const parsed = parseJsonContainer(raw)
+  if (Array.isArray(parsed)) {
+    const cleaned = sanitizePublicNestedValue(parsed, 0, "root")
+    return Array.isArray(cleaned) ? cleaned : []
+  }
+  const cleaned = sanitizePublicNestedValue(toPlainObject(parsed), 0, "root")
   return cleaned && typeof cleaned === "object" && !Array.isArray(cleaned)
     ? (cleaned as Record<string, unknown>)
     : {}
 }
 
-/** Allowlisted copy of a product features array (strings pass through; objects are filtered). */
-export function toPublicFeatures(raw: unknown): unknown[] {
-  if (!Array.isArray(raw)) return []
-  const out: unknown[] = []
-  for (const item of raw) {
-    if (typeof item === "string") {
-      out.push(item)
-      continue
-    }
-    if (item && typeof item === "object") {
-      const cleaned = sanitizePublicNestedValue(item, 0)
-      if (cleaned !== undefined) out.push(cleaned)
-    }
+function featureScalar(value: unknown): string {
+  if (typeof value === "string") return value
+  if (typeof value === "number" || typeof value === "boolean") return String(value)
+  if (isPair(value) && isPublicDetailName(value[0])) {
+    const rest = featureScalar(value[1])
+    return rest ? value[0] + ": " + rest : ""
   }
-  return out
+  if (Array.isArray(value)) return value.map(featureScalar).filter(Boolean).join(", ")
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+    const find = (keys: string[]) => {
+      for (const key of keys) {
+        const found = entries.find(([k]) => normalizeDetailName(k) === key)
+        if (found) return found
+      }
+      return undefined
+    }
+    const label = find(["label", "title", "name", "key"])
+    const val = find(["value"])
+    const text = find(["text", "description"])
+    const parts: string[] = []
+    const used = new Set<string>()
+    if (label) {
+      used.add(label[0])
+      const l = featureScalar(label[1])
+      const v = val ? featureScalar(val[1]) : ""
+      if (val) used.add(val[0])
+      if (l && v) parts.push(l + ": " + v)
+      else if (l || v) parts.push(l || v)
+    } else if (val) {
+      used.add(val[0])
+      const v = featureScalar(val[1])
+      if (v) parts.push(v)
+    }
+    if (text) {
+      used.add(text[0])
+      const t = featureScalar(text[1])
+      if (t) parts.push(t)
+    }
+    for (const [k, v] of entries) {
+      if (used.has(k) || normalizeDetailName(k) === "icon") continue
+      const t = featureScalar(v)
+      if (t) parts.push(normalizeDetailName(k) === "unit" ? t : k + ": " + t)
+    }
+    return parts.join(", ")
+  }
+  return ""
+}
+
+function sanitizeFeature(item: unknown, depth = 0): string[] {
+  if (depth > 6) return []
+  const parsed = parseJsonContainer(item)
+  if (parsed === INVALID_DETAIL || parsed === null || parsed === undefined) return []
+  if (typeof parsed === "string") return [parsed]
+  if (typeof parsed !== "object") return []
+  if (Array.isArray(parsed) && !isPair(parsed)) {
+    return parsed.flatMap((nested) => {
+      return sanitizeFeature(nested, depth + 1)
+    })
+  }
+  const cleaned = sanitizePublicNestedValue(parsed, 0, "feature")
+  if (cleaned === undefined) return []
+  const text = featureScalar(cleaned)
+  return text ? [text] : []
+}
+
+/** Allowlisted copy of product features, always returned as displayable strings. */
+export function toPublicFeatures(raw: unknown): string[] {
+  raw = parseJsonContainer(raw)
+  if (raw === INVALID_DETAIL) return []
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    return sanitizeFeature(raw)
+  }
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((item) => sanitizeFeature(item))
 }
 
 /**
