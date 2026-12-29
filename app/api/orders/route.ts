@@ -797,14 +797,6 @@ export async function POST(request: Request) {
       if (!paymentCheck.ok) {
         return NextResponse.json({ error: paymentCheck.error }, { status: paymentCheck.status })
       }
-      const reused = await sql`
-        SELECT id FROM orders
-        WHERE razorpay_payment_id = ${verifiedPaymentId} OR (payment_method = 'upi' AND payment_id = ${verifiedPaymentId})
-        LIMIT 1
-      `
-      if (reused.length > 0) {
-        return NextResponse.json({ error: "This payment has already been used for an order" }, { status: 409 })
-      }
     }
 
     // Only an online order whose payment passed the captured-payment check is marked paid.
@@ -837,7 +829,19 @@ export async function POST(request: Request) {
     console.log('Generated order number:', orderNumber)
 
     // Insert order with ALL required columns including order_number and final_total
+    // The payment lock, reuse check and inserts run on one connection in one transaction.
     const order = await writeOrderWithUsage(async (q, txSql) => {
+    if (orderData.paymentMethod === 'upi') {
+      await q("SELECT pg_advisory_xact_lock(hashtext($1))", [verifiedPaymentId])
+      const reused = await txSql`
+        SELECT id FROM orders
+        WHERE razorpay_payment_id = ${verifiedPaymentId} OR (payment_method = 'upi' AND payment_id = ${verifiedPaymentId})
+        LIMIT 1
+      `
+      if (reused.length > 0) {
+        throw new PaymentReuseError()
+      }
+    }
     const [order] = await txSql`
       INSERT INTO orders (
         order_number,
@@ -959,7 +963,7 @@ export async function POST(request: Request) {
       currency: priced.currency
     })
   } catch (error) {
-    if (isPaymentIdUniqueViolation(error)) {
+    if (error instanceof PaymentReuseError || isPaymentIdUniqueViolation(error)) {
       return NextResponse.json({ error: "This payment has already been used for an order" }, { status: 409 })
     }
     if (error instanceof CouponUsageError) {
@@ -1053,6 +1057,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Failed to fetch orders" }, { status: 500 })
   }
 }
+class PaymentReuseError extends Error {}
+
 /** Unique violation on the orders razorpay_payment_id index (scripts/021-orders-razorpay-payment-unique.sql). */
 function isPaymentIdUniqueViolation(error: unknown): boolean {
   if (!error || typeof error !== "object") return false

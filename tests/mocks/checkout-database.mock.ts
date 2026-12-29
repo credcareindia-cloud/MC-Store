@@ -228,6 +228,10 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
     // Mock ids stay unique when parallel transactions insert orders.
     const id = Math.max(0, ...db.orders.map((o) => Number(o.id) || 0)) + 1
     const rzp = params[11] ?? null
+    if (!db.enforceUniquePaymentId && rzp != null && !orderInsertBarrier) {
+      // Give parallel requests a chance to overlap even without a unique index.
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
     if (db.enforceUniquePaymentId && rzp != null) {
       // Simulate the check-then-insert race: yield so parallel requests both pass the reuse check.
       await new Promise((resolve) => setTimeout(resolve, 20))
@@ -296,15 +300,27 @@ async function acquireLock(key: string): Promise<void> {
   })
 }
 
+type MockClient = { id: number; statements: { text: string; params: unknown[] }[]; status: string }
+export const transactionClients: MockClient[] = []
+let clientSequence = 0
+
 export async function withTransaction<T>(fn: (client: { query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }> }) => Promise<T>): Promise<T> {
   const added: Added = { orders: [], orderItems: [], offerUsage: [], welcomeUsed: [], ledger: [] }
   const locks = new Map<string, () => void>()
   const changed = new Map<Row, Row>()
+  const client: MockClient = { id: ++clientSequence, statements: [], status: "active" }
+  transactionClients.push(client)
   try {
-    return await txContext.run({ added, locks, changed }, () =>
-      fn({ query: async (text: string, params: unknown[] = []) => ({ rows: await runText(text, params) }) })
+    const result = await txContext.run({ added, locks, changed }, () =>
+      fn({ query: async (text: string, params: unknown[] = []) => {
+        client.statements.push({ text: text.replace(/\s+/g, " ").trim(), params })
+        return { rows: await runText(text, params) }
+      } })
     )
+    client.status = "committed"
+    return result
   } catch (err) {
+    client.status = "rolled back"
     db.orders = db.orders.filter((r) => !added.orders.includes(r))
     db.orderItems = db.orderItems.filter((r) => !added.orderItems.includes(r))
     db.ledger = db.ledger.filter((r) => !added.ledger.includes(r))
