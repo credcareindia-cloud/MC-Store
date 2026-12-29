@@ -6,6 +6,14 @@ import crypto from "node:crypto"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
 import pg from "pg"
+import {
+  GuardError,
+  assertOutsideGitWorktree,
+  assertSameDatabase,
+  checkPrivileges,
+  parseConnection,
+  type DatabaseIdentity,
+} from "./sanitize-guards.ts"
 import { toPublicCartData, toPublicWishlistItem } from "../../lib/serializers/public-product.ts"
 
 export type TableName = "carts" | "wishlists"
@@ -107,17 +115,12 @@ function integer(value: string | undefined, name: string, fallback: number | und
   return n
 }
 
-function isInside(parent: string, child: string): boolean {
-  const rel = path.relative(parent, child)
-  return rel === "" || (!rel.startsWith(".." + path.sep) && rel !== ".." && !path.isAbsolute(rel))
-}
-
 function backupDirectory(dir: string): string {
   const abs = path.resolve(dir)
-  if (isInside(ROOT, abs)) fail("Backup directory must be outside the repository.")
+  assertOutsideGitWorktree(abs)
   fs.mkdirSync(abs, { recursive: true, mode: 0o700 })
   const real = fs.realpathSync(abs)
-  if (isInside(fs.realpathSync(ROOT), real)) fail("Backup directory must be outside the repository.")
+  assertOutsideGitWorktree(real)
   const st = fs.statSync(real)
   if (!st.isDirectory() || (st.mode & 0o077) !== 0) fail("Backup directory must be private (chmod 700).")
   return real
@@ -129,7 +132,7 @@ async function inspectSchema(client: pg.Client, tables: TableName[]): Promise<Sc
     const exists = await client.query("SELECT to_regclass($1) IS NOT NULL AS present", [table])
     if (!exists.rows[0].present) {
       console.log(table + " table_missing=1")
-      continue
+      fail("Required table " + table + " is missing.")
     }
     const cols = await client.query(
       [
@@ -182,11 +185,12 @@ function timestamp(): string {
   return new Date().toISOString().replace(/[:.]/g, "-") + "-" + crypto.randomBytes(4).toString("hex")
 }
 
-function writeBackup(dir: string, rows: BackupRow[], schema: Schema, database: string): { file: string; verified: BackupRow[] } {
+function writeBackup(dir: string, rows: BackupRow[], schema: Schema, database: string, identity: DatabaseIdentity): { file: string; verified: BackupRow[] } {
   const file = path.join(dir, "cart-wishlist-backup-" + timestamp() + ".jsonl")
   try {
+    assertOutsideGitWorktree(dir)
     const lines = [
-      JSON.stringify({ type: "header", version: 1, created_at: new Date().toISOString(), database, schema }),
+      JSON.stringify({ type: "header", version: 2, created_at: new Date().toISOString(), database, endpoint: identity.endpoint, neon_branch: identity.neon_branch ?? null, schema }),
       ...rows.map((row) => JSON.stringify(row)),
     ]
     const body = lines.map((l) => l + "\n").join("")
@@ -201,6 +205,7 @@ function writeBackup(dir: string, rows: BackupRow[], schema: Schema, database: s
     const dfd = fs.openSync(dir, "r")
     try { fs.fsyncSync(dfd) } finally { fs.closeSync(dfd) }
     const verified = readBackup(file)
+    assertSameDatabase(verified.identity, identity, 'Backup')
     if (verified.rows.length !== rows.length || verified.database !== database) throw new Error("verify")
     return { file, verified: verified.rows }
   } catch {
@@ -208,7 +213,7 @@ function writeBackup(dir: string, rows: BackupRow[], schema: Schema, database: s
   }
 }
 
-export function readBackup(file: string): { rows: BackupRow[]; database: string } {
+export function readBackup(file: string): { rows: BackupRow[]; database: string; identity: DatabaseIdentity } {
   let lines: string[]
   try {
     lines = fs.readFileSync(file, "utf8").split("\n")
@@ -219,7 +224,7 @@ export function readBackup(file: string): { rows: BackupRow[]; database: string 
   try {
     const header = JSON.parse(lines[0])
     const footer = JSON.parse(lines[lines.length - 1])
-    if (header.type !== "header" || header.version !== 1 || footer.type !== "footer") throw new Error("format")
+    if (header.type !== "header" || header.version !== 2 || typeof header.endpoint !== "string" || !header.endpoint || footer.type !== "footer") throw new Error("format")
     const body = lines.slice(0, -1)
     const calculated = sha(body.map((l) => l + "\n").join(""))
     if (calculated !== footer.sha256 || footer.count !== body.length - 1) throw new Error("checksum")
@@ -235,32 +240,17 @@ export function readBackup(file: string): { rows: BackupRow[]; database: string 
       seen.add(key)
       return r as BackupRow
     })
-    return { rows, database: String(header.database) }
+    return { rows, database: String(header.database), identity: { endpoint: header.endpoint, database: String(header.database), neon_branch: header.neon_branch ?? null } }
   } catch {
     return fail("Backup file is incomplete or invalid.")
   }
 }
 
-function saveCheckpoint(file: string, state: State, database: string, tables: TableName[]): void {
+function saveCheckpoint(file: string, state: State, identity: DatabaseIdentity, tables: TableName[]): void {
+  assertOutsideGitWorktree(path.dirname(file))
   const tmp = file + "." + process.pid + ".tmp"
-  fs.writeFileSync(tmp, JSON.stringify({ version: 1, database, tables, state }) + "\n", { mode: 0o600 })
+  fs.writeFileSync(tmp, JSON.stringify({ version: 2, database: identity.database, endpoint: identity.endpoint, neon_branch: identity.neon_branch ?? null, tables, state }) + "\n", { mode: 0o600 })
   fs.renameSync(tmp, file)
-}
-
-function connectConfig(url: string): pg.ClientConfig {
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
-    return fail("DATABASE_URL is not a valid URL.")
-  }
-  if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") fail("DATABASE_URL must be a PostgreSQL URL.")
-  const local = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]" || parsed.searchParams.has("host")
-  return {
-    connectionString: url,
-    connectionTimeoutMillis: 10000,
-    ssl: local ? false : parsed.searchParams.has("sslmode") ? undefined : { rejectUnauthorized: true },
-  }
 }
 
 const HELP = [
@@ -277,6 +267,8 @@ const HELP = [
   "  --checkpoint <file>       Save apply progress to this file after each batch",
   "  --resume                  Resume from --checkpoint",
   "  --rollback <file>         Restore from a backup; dry-run unless --apply and CONFIRM_ROLLBACK=yes",
+  "  --expected-role <name>    Required database role (default mc_cart_wishlist_normalize)",
+  "  --failed-ids <file>       Write only table names and primary keys of unreadable rows to a new private file",
 ].join("\n")
 
 function printCounts(label: string, counts: Record<string, number>): void {
@@ -289,11 +281,12 @@ async function runRollback(
   apply: boolean,
   batchSize: number,
   database: string,
+  identity: DatabaseIdentity,
   selected?: TableName,
   limit?: number
 ): Promise<void> {
   const backup = readBackup(file)
-  if (backup.database !== database) fail("Backup belongs to a different database.")
+  assertSameDatabase(backup.identity, identity, "Backup")
   let rows = backup.rows.filter((r) => !selected || r.table === selected)
   if (limit !== undefined) rows = rows.slice(0, limit)
   const schema = await inspectSchema(client, [...new Set(rows.map((r) => r.table))])
@@ -329,6 +322,7 @@ async function runRollback(
         }
       }
       await client.query("COMMIT")
+      console.log("progress rollback processed=" + Math.min(i + batch.length, rows.length) + " total=" + rows.length)
     } catch (e) {
       await client.query("ROLLBACK").catch(() => {})
       throw e
@@ -358,6 +352,8 @@ async function main(): Promise<void> {
         checkpoint: { type: "string" },
         resume: { type: "boolean" },
         rollback: { type: "string" },
+        "expected-role": { type: "string" },
+        "failed-ids": { type: "string" },
       },
     }).values as Record<string, string | boolean | undefined>
   } catch {
@@ -375,6 +371,8 @@ async function main(): Promise<void> {
     const expected = rollback ? "CONFIRM_ROLLBACK" : "CONFIRM_SANITIZE"
     if (process.env[expected] !== "yes") fail("Write refused: set " + expected + "=yes together with --apply.")
   }
+  const expectedRole = str("expected-role") ?? "mc_cart_wishlist_normalize"
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(expectedRole)) fail("Invalid option --expected-role.")
   const batchSize = integer(str("batch-size"), "--batch-size", 500)
   const limit = str("limit") === undefined ? undefined : integer(str("limit"), "--limit", undefined)
   const selectedRaw = str("table")
@@ -387,7 +385,14 @@ async function main(): Promise<void> {
     wishlists: { after: String(integer(str("wishlists-after"), "--wishlists-after", 0, true)), done: false },
   }
   const checkpoint = str("checkpoint") ? path.resolve(str("checkpoint")!) : undefined
-  let saved: { database?: string; tables?: TableName[]; state?: State } | undefined
+  let saved: (Partial<DatabaseIdentity> & { tables?: TableName[]; state?: State }) | undefined
+  if (checkpoint) assertOutsideGitWorktree(path.dirname(checkpoint))
+  const failedIds = str("failed-ids") ? path.resolve(str("failed-ids")!) : undefined
+  if (failedIds) {
+    if (rollback) fail("--failed-ids cannot be combined with --rollback.")
+    assertOutsideGitWorktree(path.dirname(failedIds))
+    if (fs.existsSync(failedIds)) fail("The --failed-ids file already exists. Choose a new file.")
+  }
   if (values.resume) {
     if (!checkpoint || !fs.existsSync(checkpoint)) fail("--resume requires an existing --checkpoint file.")
     if (str("carts-after") !== undefined || str("wishlists-after") !== undefined) fail("Do not combine --resume with manual cursors.")
@@ -404,29 +409,46 @@ async function main(): Promise<void> {
     try {
       backupDir = backupDirectory(dir!)
     } catch (e) {
-      if (e instanceof SafeError) throw e
+      if (e instanceof SafeError || e instanceof GuardError) throw e
       fail("Backup directory could not be prepared; no database changes were made.")
     }
   }
 
   const url = process.env.DATABASE_URL
   if (!url) fail("DATABASE_URL is required.")
-  const client = new pg.Client(connectConfig(url!))
+  const target = parseConnection(url!)
+  const client = new pg.Client(target.config)
   client.on("error", () => {})
   await client.connect()
   try {
-    const db = await client.query("SELECT current_database() AS name")
+    await client.query("SET lock_timeout = '5s'")
+    await client.query("SET statement_timeout = '60s'")
+    await client.query("SET idle_in_transaction_session_timeout = '60s'")
+    await client.query("SET search_path = public, pg_catalog")
+    const report = await checkPrivileges(client, expectedRole, apply)
+    if (!report.ok) fail("Aborted: database role or privileges do not match the required restricted access.")
+
+    const db = await client.query(
+      "SELECT current_database() AS name, " +
+      "NULLIF(current_setting('neon.branch_id', true), '') AS branch"
+    )
     const database = String(db.rows[0].name)
+    const identity: DatabaseIdentity = {
+      endpoint: target.endpoint,
+      database,
+      neon_branch: db.rows[0].branch ?? null,
+    }
     if (apply) {
       const lock = await client.query("SELECT pg_try_advisory_lock($1) AS locked", [LOCK_ID])
       if (!lock.rows[0].locked) fail("Another cleanup or rollback run is active.")
     }
     if (rollback) {
-      await runRollback(client, rollback, apply, batchSize, database, selected, limit)
+      await runRollback(client, rollback, apply, batchSize, database, identity, selected, limit)
       return
     }
 
     if (saved) {
+      assertSameDatabase(saved, identity, "Checkpoint")
       if (saved.database !== database || JSON.stringify(saved.tables) !== JSON.stringify(tables) || !saved.state) {
         fail("Checkpoint does not match this database or table selection.")
       }
@@ -447,6 +469,7 @@ async function main(): Promise<void> {
 
     let remaining = limit ?? Number.POSITIVE_INFINITY
     const plan: BackupRow[] = []
+    const failedRows: { table: TableName; id: string }[] = []
     const scopeEnd: State = structuredClone(state)
 
     if (!apply) await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
@@ -469,12 +492,16 @@ async function main(): Promise<void> {
             remaining--
             scopeEnd[table].after = row.id
             const result = sanitizeStored(table, row.value)
-            if (result.status === "failed") counts[table].parse_failed++
+            if (result.status === "failed") {
+              counts[table].parse_failed++
+              if (failedIds) failedRows.push({ table, id: row.id })
+            }
             else if (result.status === "changed") {
               counts[table].would_change++
               if (apply) plan.push({ type: "row", table, id: row.id, original: row.value, sanitized: result.next })
             }
           }
+          console.log("progress scan " + table + " total=" + counts[table].total)
         }
       }
       if (!apply) await client.query("COMMIT")
@@ -483,8 +510,14 @@ async function main(): Promise<void> {
       throw e
     }
 
+    if (failedIds) {
+      assertOutsideGitWorktree(path.dirname(failedIds))
+      fs.writeFileSync(failedIds, failedRows.map((r) => JSON.stringify(r) + "\n").join(""), { flag: "wx", mode: 0o600 })
+      console.log("failed_ids exported=" + failedRows.length)
+    }
+
     if (apply) {
-      const backup = writeBackup(backupDir!, plan, schema, database)
+      const backup = writeBackup(backupDir!, plan, schema, database, identity)
       console.log("backup_file=" + path.basename(backup.file))
       console.log("backup rows=" + backup.verified.length)
       const byTable: Record<TableName, Map<string, BackupRow>> = { carts: new Map(), wishlists: new Map() }
@@ -511,7 +544,7 @@ async function main(): Promise<void> {
             if (res.rows.length === 0) {
               await client.query("COMMIT")
               state[table] = { ...end }
-              if (checkpoint) saveCheckpoint(checkpoint, state, database, tables)
+              if (checkpoint) saveCheckpoint(checkpoint, state, identity, tables)
               break
             }
             const next: State = structuredClone(state)
@@ -541,7 +574,8 @@ async function main(): Promise<void> {
             writeRemaining -= res.rows.length
             state = next
             for (const k of Object.keys(delta) as (keyof Counts)[]) counts[table][k] += delta[k]
-            if (checkpoint) saveCheckpoint(checkpoint, state, database, tables)
+            if (checkpoint) saveCheckpoint(checkpoint, state, identity, tables)
+            console.log("progress write " + table + " total=" + counts[table].total + " written=" + counts[table].written)
           } catch (e) {
             await client.query("ROLLBACK").catch(() => {})
             throw e
@@ -563,7 +597,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   main().catch((error: unknown) => {
-    if (error instanceof SafeError) {
+    if (error instanceof SafeError || error instanceof GuardError) {
       console.error(error.message)
     } else {
       const code = typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined
