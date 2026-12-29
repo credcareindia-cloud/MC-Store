@@ -64,6 +64,19 @@ function render(strings: TemplateStringsArray, values: unknown[]) {
   return { text: text.replace(/\s+/g, " ").trim(), params }
 }
 
+let orderInsertBarrier: { expected: number; arrived: number; promise: Promise<void>; release: () => void } | null = null
+
+// Holds parallel requests after their initial checks so they reach the transaction together.
+export function setOrderInsertBarrier(expected: number | null): void {
+  if (expected === null) {
+    orderInsertBarrier = null
+    return
+  }
+  let release!: () => void
+  const promise = new Promise<void>((resolve) => { release = resolve })
+  orderInsertBarrier = { expected, arrived: 0, promise, release }
+}
+
 async function runText(text: string, params: unknown[]): Promise<Row[]> {
   const t = text.replace(/\s+/g, " ").trim()
   if (/^(CREATE|ALTER)/i.test(t) || /information_schema/i.test(t)) {
@@ -87,6 +100,26 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
       .slice(0, 1)
   }
   if (/live_stock/i.test(t)) return [{ live_stock: 999 }]
+  if (/FROM offers WHERE id = \$1 FOR UPDATE/i.test(t)) {
+    await acquireLock("offer:" + String(params[0]))
+    return db.offers.filter((o) => Number(o.id) === Number(params[0]))
+  }
+  if (/pg_advisory_xact_lock/i.test(t)) {
+    await acquireLock("advisory:" + String(params[0]) + ":" + String(params[1]))
+    return []
+  }
+  if (/COALESCE\(offer_usage\.user_id, LOWER\(BTRIM\(offer_usage\.user_email\)\)\)/i.test(t)) {
+    const rows = db.offerUsage.filter((u) => Number(u.offer_id) === Number(params[0]))
+    const identity = (u: Row) => u.user_id != null
+      ? String(u.user_id)
+      : (u.user_email != null ? String(u.user_email).trim().toLowerCase() : null)
+    const own = params[1] == null ? [] : rows.filter((u) => identity(u) === String(params[1]))
+    const sum = (list: Row[]) => list.reduce((n, u) => n + Number(u.usage_count ?? 0), 0)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    if (/AS total_usage/i.test(t)) return [{ total_usage: sum(rows), user_usage: sum(own) }]
+    if (/^SELECT id FROM offer_usage/i.test(t)) return own.slice(0, 1).map((u) => ({ id: u.id }))
+    return [{ usage_count: sum(own) }]
+  }
   if (/to_regclass\('public\.offer_usage_orders'\)/i.test(t)) return [{ present: db.ledgerEnabled }]
   if (/INSERT INTO offer_usage_orders/i.test(t)) {
     const dup = db.ledger.find((l) => Number(l.order_id) === Number(params[0]) && l.coupon_kind === params[1] && Number(l.coupon_ref_id) === Number(params[2]))
@@ -111,8 +144,10 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
   if (/^UPDATE offer_usage SET usage_count/i.test(t)) {
     const row = db.offerUsage.find((u) => u.id === params[0])
     if (row) {
+      rememberChange(row)
       row.usage_count = Number(row.usage_count ?? 0) + 1
       row.order_id = params[1]
+      if (params.length > 2) row.user_id = params[2]
     }
     return []
   }
@@ -129,13 +164,16 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
   }
   if (/INSERT INTO welcome_coupons_used/i.test(t)) {
     const row = db.welcomeUsed.find((u) => Number(u.user_id) === Number(params[0]) && Number(u.welcome_coupon_id) === Number(params[1]))
-    if (row) row.is_redeemed = true
-    else {
-      const welcomeRow = { id: db.welcomeUsed.length + 1, user_id: params[0], welcome_coupon_id: params[1], is_redeemed: true }
-      db.welcomeUsed.push(welcomeRow)
-      txContext.getStore()?.added.welcomeUsed.push(welcomeRow)
+    if (row) {
+      if (row.is_redeemed !== false) return []
+      rememberChange(row)
+      row.is_redeemed = true
+      return [{ id: row.id ?? 1 }]
     }
-    return []
+    const welcomeRow = { id: db.welcomeUsed.length + 1, user_id: params[0], welcome_coupon_id: params[1], is_redeemed: true }
+    db.welcomeUsed.push(welcomeRow)
+    txContext.getStore()?.added.welcomeUsed.push(welcomeRow)
+    return [{ id: welcomeRow.id }]
   }
   if (/FROM offers/i.test(t)) return db.offers
   if (/FROM offer_usage/i.test(t) && /SUM\(usage_count\)/i.test(t) && /LOWER\(user_email\)/i.test(t)) {
@@ -181,7 +219,14 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
       .map((o) => ({ id: o.id }))
   }
   if (/INSERT INTO orders/i.test(t)) {
-    const id = db.orders.length + 1
+    if (orderInsertBarrier) {
+      const barrier = orderInsertBarrier
+      barrier.arrived++
+      if (barrier.arrived >= barrier.expected) barrier.release()
+      await barrier.promise
+    }
+    // Mock ids stay unique when parallel transactions insert orders.
+    const id = Math.max(0, ...db.orders.map((o) => Number(o.id) || 0)) + 1
     const rzp = params[11] ?? null
     if (db.enforceUniquePaymentId && rzp != null) {
       // Simulate the check-then-insert race: yield so parallel requests both pass the reuse check.
@@ -227,14 +272,36 @@ export async function query<T = Row>(text: string, params: unknown[] = []): Prom
 // Transaction stand-in: on failure removes only the rows this transaction added,
 // so rows committed by a concurrent transaction are kept.
 type Added = { orders: Row[]; orderItems: Row[]; offerUsage: Row[]; welcomeUsed: Row[]; ledger: Row[] }
-const txContext = new AsyncLocalStorage<{ added: Added }>()
+const txContext = new AsyncLocalStorage<{ added: Added; locks: Map<string, () => void>; changed: Map<Row, Row> }>()
+
+function rememberChange(row: Row): void {
+  const ctx = txContext.getStore()
+  if (ctx && !ctx.changed.has(row)) ctx.changed.set(row, { ...row })
+}
+const lockQueues = new Map<string, Promise<void>>()
+
+async function acquireLock(key: string): Promise<void> {
+  const ctx = txContext.getStore()
+  if (!ctx) throw new Error("Lock requested outside a transaction: " + key)
+  if (ctx.locks.has(key)) return
+  const previous = lockQueues.get(key) ?? Promise.resolve()
+  let release!: () => void
+  const current = new Promise<void>((resolve) => { release = resolve })
+  const tail = previous.then(() => current)
+  lockQueues.set(key, tail)
+  await previous
+  ctx.locks.set(key, () => {
+    release()
+    if (lockQueues.get(key) === tail) lockQueues.delete(key)
+  })
+}
 
 export async function withTransaction<T>(fn: (client: { query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }> }) => Promise<T>): Promise<T> {
   const added: Added = { orders: [], orderItems: [], offerUsage: [], welcomeUsed: [], ledger: [] }
-  const usageBefore = new Map(db.offerUsage.map((u) => [u, { ...u }]))
-  const welcomeBefore = new Map(db.welcomeUsed.map((u) => [u, { ...u }]))
+  const locks = new Map<string, () => void>()
+  const changed = new Map<Row, Row>()
   try {
-    return await txContext.run({ added }, () =>
+    return await txContext.run({ added, locks, changed }, () =>
       fn({ query: async (text: string, params: unknown[] = []) => ({ rows: await runText(text, params) }) })
     )
   } catch (err) {
@@ -243,8 +310,10 @@ export async function withTransaction<T>(fn: (client: { query: (text: string, pa
     db.ledger = db.ledger.filter((r) => !added.ledger.includes(r))
     db.offerUsage = db.offerUsage.filter((r) => !added.offerUsage.includes(r))
     db.welcomeUsed = db.welcomeUsed.filter((r) => !added.welcomeUsed.includes(r))
-    for (const u of db.offerUsage) if (usageBefore.has(u)) Object.assign(u, usageBefore.get(u))
-    for (const u of db.welcomeUsed) if (welcomeBefore.has(u)) Object.assign(u, welcomeBefore.get(u))
+    for (const [row, before] of changed) Object.assign(row, before)
     throw err
+  } finally {
+    for (const release of locks.values()) release()
+    locks.clear()
   }
 }

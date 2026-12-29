@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/database";
 import { getCouponSessionUser } from "@/lib/auth/coupon-session";
+import { sessionUserPrimaryKey } from "@/lib/pricing/checkout-total";
 
 export async function POST(request: NextRequest) {
   try {
@@ -23,7 +24,6 @@ export async function POST(request: NextRequest) {
     // Welcome coupons require login, as before.
     const sessionUser = await getCouponSessionUser();
     const userId: string | null = sessionUser ? String(sessionUser.userId) : null;
-    const userEmail: string = sessionUser?.email ?? "";
 
     if (!userId) {
       return NextResponse.json(
@@ -83,9 +83,7 @@ export async function POST(request: NextRequest) {
     }
 
     // ------------------- USER ID RESOLUTION -------------------
-    const userRows = await sql`
-        SELECT id FROM users WHERE id::text = ${userId} OR clerk_id = ${userId} OR email = ${userEmail} LIMIT 1
-    `;
+    const userRows = await sql.query("SELECT id FROM users WHERE id = $1 LIMIT 1", [sessionUser ? sessionUserPrimaryKey(sessionUser) : null]);
 
     if (userRows.length === 0) {
       return NextResponse.json(

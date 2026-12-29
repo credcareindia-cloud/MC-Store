@@ -13,7 +13,7 @@ import {
   toMinorUnits,
 } from "@/lib/pricing/checkout-total"
 import { verifyRazorpayPaymentForOrder } from "@/lib/pricing/razorpay-payment-check"
-import { recordCouponUsage, writeOrderWithUsage } from "@/lib/pricing/offer-usage"
+import { CouponUsageError, recordCouponUsage, writeOrderWithUsage } from "@/lib/pricing/offer-usage"
 
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || "your-secret-key-change-in-production")
 
@@ -924,7 +924,8 @@ export async function POST(request: Request) {
       Number(order.id),
       priced.coupon,
       user ? { userId: user.userId, email: user.email } : null,
-      user ? null : { email: orderData.customerEmail, phone: orderData.customerPhone }
+      user ? null : { email: orderData.customerEmail, phone: orderData.customerPhone },
+      { method: orderData.paymentMethod, status: paymentStatus }
     )
     return order
     })
@@ -960,6 +961,16 @@ export async function POST(request: Request) {
   } catch (error) {
     if (isPaymentIdUniqueViolation(error)) {
       return NextResponse.json({ error: "This payment has already been used for an order" }, { status: 409 })
+    }
+    if (error instanceof CouponUsageError) {
+      return NextResponse.json({ error: error.message }, { status: 409 })
+    }
+    if (
+      error && typeof error === "object" &&
+      (error as any).code === "23505" &&
+      (error as any).constraint === "offer_usage_offer_id_user_id_key"
+    ) {
+      return NextResponse.json({ error: "Coupon usage limit reached" }, { status: 409 })
     }
     console.error("Error creating order:", error)
     return NextResponse.json({

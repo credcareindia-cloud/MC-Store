@@ -96,6 +96,25 @@ async function post(handler: any, url: string, body: Record<string, unknown>) {
   return { status: res.status, json: await res.json().catch(() => ({})) }
 }
 
+let capturedSequence = 0
+
+function capturedBody(overrides: Record<string, unknown> = {}) {
+  const suffix = "CAPTURED" + (++capturedSequence)
+  const orderId = "order_" + suffix
+  const paymentId = "pay_" + suffix
+  const amount = overrides.couponCode === "WELCOME50" ? 182000 : 169000
+  razorpayRecords.orders[orderId] = { id: orderId, amount, currency: "INR" }
+  razorpayRecords.payments[paymentId] = { id: paymentId, order_id: orderId, amount, currency: "INR", status: "captured" }
+  return orderBody({
+    paymentMethod: "upi",
+    paymentId,
+    razorpayOrderId: orderId,
+    razorpayPaymentId: paymentId,
+    razorpaySignature: sign(orderId, paymentId),
+    ...overrides,
+  })
+}
+
 const postOrder = (body: Record<string, unknown>) => post(ordersRoute, "https://example.com/api/orders", body)
 
 function usageCountFor(userId: string) {
@@ -139,7 +158,7 @@ async function assertAgree(opts: {
   const preview = await post(validateRoute, "https://example.com/api/offers/validate", {
     offerCode: "SPIN10AB12", orderTotal: 1800, shopId: "A", currency: "INR", ...contact,
   })
-  const order = await postOrder(orderBody(contact))
+  const order = await postOrder(capturedBody(contact))
   assert.equal(preview.status, opts.expected, "preview: " + JSON.stringify(preview.json))
   assert.equal(order.status, opts.expected, "order: " + JSON.stringify(order.json))
   assert.equal(db.orders.length, opts.expected === 200 ? 1 : 0)
@@ -212,13 +231,13 @@ test("preview and order creation agree after a signed-in customer records usage"
   dbMock.db.offers[0].usage_limit_per_user = 2
   dbMock.db.offers[0].total_usage_limit = 2
   await loginAs(7, "shopper@example.com")
-  const first = await postOrder(orderBody())
+  const first = await postOrder(capturedBody())
   assert.equal(first.status, 200)
   const preview = () => post(validateRoute, "https://example.com/api/offers/validate", {
     offerCode: "SPIN10AB12", orderTotal: 1800, shopId: "A", currency: "INR",
   })
   assert.equal((await preview()).status, 200)
-  assert.equal((await postOrder(orderBody())).status, 200)
+  assert.equal((await postOrder(capturedBody())).status, 200)
   assert.equal((await preview()).status, 400)
-  assert.equal((await postOrder(orderBody())).status, 400)
+  assert.equal((await postOrder(capturedBody())).status, 400)
 })

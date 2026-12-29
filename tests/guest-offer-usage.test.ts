@@ -96,6 +96,25 @@ async function post(handler: any, url: string, body: Record<string, unknown>) {
   return { status: res.status, json: await res.json().catch(() => ({})) }
 }
 
+let capturedSequence = 0
+
+function capturedBody(overrides: Record<string, unknown> = {}) {
+  const suffix = "CAPTURED" + (++capturedSequence)
+  const orderId = "order_" + suffix
+  const paymentId = "pay_" + suffix
+  const amount = overrides.couponCode === "WELCOME50" ? 182000 : 169000
+  razorpayRecords.orders[orderId] = { id: orderId, amount, currency: "INR" }
+  razorpayRecords.payments[paymentId] = { id: paymentId, order_id: orderId, amount, currency: "INR", status: "captured" }
+  return orderBody({
+    paymentMethod: "upi",
+    paymentId,
+    razorpayOrderId: orderId,
+    razorpayPaymentId: paymentId,
+    razorpaySignature: sign(orderId, paymentId),
+    ...overrides,
+  })
+}
+
 const postOrder = (body: Record<string, unknown>) => post(ordersRoute, "https://example.com/api/orders", body)
 
 function usageCountFor(userId: string) {
@@ -132,41 +151,41 @@ function usageRows() {
 }
 
 test("guest orders increment usage under the normalized email", async () => {
-  const first = await postOrder(orderBody({ customerEmail: "  Visitor@EXAMPLE.com " }))
-  const second = await postOrder(orderBody({ customerEmail: "visitor@example.com", customerPhone: "9777777777" }))
+  const first = await postOrder(capturedBody({ customerEmail: "  Visitor@EXAMPLE.com " }))
+  const second = await postOrder(capturedBody({ customerEmail: "visitor@example.com", customerPhone: "9777777777" }))
   assert.equal(first.status, 200)
   assert.equal(second.status, 200)
-  assert.deepEqual(usageRows(), [{ user_id: null, user_email: "visitor@example.com", usage_count: 2 }])
+  assert.deepEqual(usageRows(), [{ user_id: "visitor@example.com", user_email: "visitor@example.com", usage_count: 2 }])
 })
 
 test("a second guest order with the same email hits the per-user limit", async () => {
   dbMock.db.offers[0].usage_limit_per_user = 1
-  assert.equal((await postOrder(orderBody({ customerEmail: "Visitor@example.com" }))).status, 200)
-  const second = await postOrder(orderBody({ customerEmail: " visitor@EXAMPLE.com", customerPhone: "9777777777" }))
+  assert.equal((await postOrder(capturedBody({ customerEmail: "Visitor@example.com" }))).status, 200)
+  const second = await postOrder(capturedBody({ customerEmail: " visitor@EXAMPLE.com", customerPhone: "9777777777" }))
   assert.equal(second.status, 400)
   assert.equal(dbMock.db.orders.length, 1)
-  assert.equal((await postOrder(orderBody({ customerEmail: "another@example.com", customerPhone: "9666666666" }))).status, 200)
+  assert.equal((await postOrder(capturedBody({ customerEmail: "another@example.com", customerPhone: "9666666666" }))).status, 200)
 })
 
 test("a second guest order with the same phone hits the per-user limit", async () => {
   dbMock.db.offers[0].usage_limit_per_user = 1
-  assert.equal((await postOrder(orderBody({ customerEmail: "", customerPhone: "98888-88888" }))).status, 200)
+  assert.equal((await postOrder(capturedBody({ customerEmail: "", customerPhone: "98888-88888" }))).status, 200)
   assert.deepEqual(usageRows(), [{ user_id: "guest-phone:9888888888", user_email: null, usage_count: 1 }])
-  assert.equal((await postOrder(orderBody({ customerEmail: "", customerPhone: "9888888888" }))).status, 400)
+  assert.equal((await postOrder(capturedBody({ customerEmail: "", customerPhone: "9888888888" }))).status, 400)
   assert.equal(dbMock.db.orders.length, 1)
 })
 
 test("the total limit counts guest orders", async () => {
   dbMock.db.offers[0].total_usage_limit = 2
-  assert.equal((await postOrder(orderBody({ customerEmail: "one@example.com" }))).status, 200)
-  assert.equal((await postOrder(orderBody({ customerEmail: "", customerPhone: "222" }))).status, 200)
+  assert.equal((await postOrder(capturedBody({ customerEmail: "one@example.com" }))).status, 200)
+  assert.equal((await postOrder(capturedBody({ customerEmail: "", customerPhone: "222" }))).status, 200)
   assert.deepEqual(usageRows(), [
-    { user_id: null, user_email: "one@example.com", usage_count: 1 },
+    { user_id: "one@example.com", user_email: "one@example.com", usage_count: 1 },
     { user_id: null, user_email: null, usage_count: 1 },
   ])
-  assert.equal((await postOrder(orderBody({ customerEmail: "three@example.com" }))).status, 400)
+  assert.equal((await postOrder(capturedBody({ customerEmail: "three@example.com" }))).status, 400)
   await loginAs(7, "shopper@example.com")
-  assert.equal((await postOrder(orderBody())).status, 400)
+  assert.equal((await postOrder(capturedBody())).status, 400)
   assert.equal(dbMock.db.orders.length, 2)
 })
 
@@ -177,10 +196,10 @@ test("guest usage is not counted twice when the ledger exists", async () => {
     { customerEmail: "", customerPhone: "9888888888" },
     { customerEmail: "", customerPhone: "222" },
   ]) {
-    assert.equal((await postOrder(orderBody(contact))).status, 200)
+    assert.equal((await postOrder(capturedBody(contact))).status, 200)
     const orderId = Number(dbMock.db.orders[dbMock.db.orders.length - 1].id)
     const usage = await import("../lib/pricing/offer-usage.ts")
-    await usage.recordCouponUsage(q, orderId, coupon, null, { email: contact.customerEmail, phone: contact.customerPhone })
+    await usage.writeOrderWithUsage((tq: any) => usage.recordCouponUsage(tq, orderId, coupon, null, { email: contact.customerEmail, phone: contact.customerPhone }, { method: "upi", status: "paid" }))
   }
   assert.deepEqual(usageRows().map((u: any) => u.usage_count), [1, 1, 1])
   assert.equal(dbMock.db.ledger.length, 3)
@@ -188,10 +207,14 @@ test("guest usage is not counted twice when the ledger exists", async () => {
 
 test("guest orders do not record welcome coupon usage", async () => {
   const usage = await import("../lib/pricing/offer-usage.ts")
-  const welcome = { code: "WELCOME50", kind: "welcome", welcomeCouponId: 3, discountAmount: 50 } as any
+  const welcome = { code: "WELCOME50", kind: "welcome", offerId: null, welcomeCouponId: 3, discountAmount: 50 } as any
   dbMock.db.ledgerEnabled = true
-  await usage.recordCouponUsage(q, 1, welcome, null, { email: "visitor@example.com", phone: "9888888888" })
-  await postOrder(orderBody({ couponCode: "WELCOME50", couponType: "welcome", customerEmail: "visitor@example.com" }))
+  await assert.rejects(
+    usage.recordCouponUsage(q, 1, welcome, null, { email: "visitor@example.com", phone: "9888888888" }, { method: "upi", status: "paid" }),
+    (err: any) => err.status === 409
+  )
+  const result = await postOrder(capturedBody({ couponCode: "WELCOME50", couponType: "welcome", customerEmail: "visitor@example.com" }))
+  assert.equal(result.status, 401)
   assert.equal(dbMock.db.welcomeUsed.length, 0)
   assert.equal(dbMock.db.offerUsage.length, 0)
   assert.equal(dbMock.db.ledger.length, 0)

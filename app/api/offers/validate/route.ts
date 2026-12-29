@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/database";
 import { getCouponSessionUser } from "@/lib/auth/coupon-session";
-import { normalizeGuestEmail, normalizeGuestPhone } from "@/lib/pricing/checkout-total";
+import { countCouponUsage, resolveCouponIdentity, sessionUserPrimaryKey } from "@/lib/pricing/checkout-total";
 
 export async function POST(request: NextRequest) {
   try {
@@ -31,11 +31,12 @@ export async function POST(request: NextRequest) {
 
     let internalUserId: number | null = null;
     if (sessionUser) {
-      const userRows = await sql`
-        SELECT id FROM users WHERE id::text = ${userId} OR clerk_id = ${userId} OR email = ${sessionUser.email ?? ""} LIMIT 1
-      `;
-      if (userRows.length > 0) {
-        internalUserId = userRows[0].id;
+      const pk = sessionUserPrimaryKey(sessionUser);
+      if (pk !== null) {
+        const userRows = await sql.query("SELECT id FROM users WHERE id = $1 LIMIT 1", [pk]);
+        if (userRows.length > 0) {
+          internalUserId = userRows[0].id;
+        }
       }
     }
     const offers = await sql`
@@ -175,34 +176,16 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // Usage limits: same queries as order creation.
+    // Usage limits: same identity and queries as order creation.
     if (restrictions.usageLimitPerUser) {
-      let usedCount = 0;
-      if (sessionUser) {
-        const userUsage = await sql`
-          SELECT COALESCE(SUM(usage_count), 0) AS usage_count
-          FROM offer_usage
-          WHERE offer_id = ${matchedOffer.id} AND user_id = ${userId}
-        `;
-        usedCount = parseInt(userUsage[0]?.usage_count ?? "0");
-      } else {
-        const guestEmail = normalizeGuestEmail(customerEmail);
-        const guestPhone = normalizeGuestPhone(customerPhone);
-        if (guestEmail || guestPhone) {
-          const guestUsage = await sql`
-            SELECT COALESCE(SUM(usage_count), 0) AS usage_count
-            FROM offer_usage
-            WHERE offer_id = ${matchedOffer.id}
-              AND (
-                (${guestEmail}::text IS NOT NULL AND LOWER(user_email) = ${guestEmail})
-                OR (${guestPhone}::text IS NOT NULL AND user_id = ${guestPhone})
-              )
-          `;
-          usedCount = parseInt(guestUsage[0]?.usage_count ?? "0");
-        }
+      const q = (text: string, params: unknown[] = []) => sql.query(text, params);
+      const identity = await resolveCouponIdentity(q, sessionUser, { email: customerEmail, phone: customerPhone });
+      if (sessionUser && identity.internalUserId === null) {
+        return NextResponse.json({ error: "Coupon is not valid for this account" }, { status: 400 });
       }
+      const usedCount = await countCouponUsage(q, matchedOffer.id, identity);
       if (usedCount >= restrictions.usageLimitPerUser) {
-        console.log(`Validation Failed: User usage limit reached (${usedCount} >= ${restrictions.usageLimitPerUser})`);
+        console.log("Validation Failed: User usage limit reached (" + usedCount + " >= " + restrictions.usageLimitPerUser + ")");
         return NextResponse.json({ error: "You have already redeemed this offer", usageLimit: restrictions.usageLimitPerUser }, { status: 400 });
       }
     }

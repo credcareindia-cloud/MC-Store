@@ -96,6 +96,25 @@ async function post(handler: any, url: string, body: Record<string, unknown>) {
   return { status: res.status, json: await res.json().catch(() => ({})) }
 }
 
+let capturedSequence = 0
+
+function capturedBody(overrides: Record<string, unknown> = {}) {
+  const suffix = "CAPTURED" + (++capturedSequence)
+  const orderId = "order_" + suffix
+  const paymentId = "pay_" + suffix
+  const amount = overrides.couponCode === "WELCOME50" ? 182000 : 169000
+  razorpayRecords.orders[orderId] = { id: orderId, amount, currency: "INR" }
+  razorpayRecords.payments[paymentId] = { id: paymentId, order_id: orderId, amount, currency: "INR", status: "captured" }
+  return orderBody({
+    paymentMethod: "upi",
+    paymentId,
+    razorpayOrderId: orderId,
+    razorpayPaymentId: paymentId,
+    razorpaySignature: sign(orderId, paymentId),
+    ...overrides,
+  })
+}
+
 const postOrder = (body: Record<string, unknown>) => post(ordersRoute, "https://example.com/api/orders", body)
 
 function usageCountFor(userId: string) {
@@ -122,7 +141,7 @@ const razorpayRecords: { orders: Record<string, any>; payments: Record<string, a
 test("offer usage is recorded once for the session user when an order is created", async () => {
   seed()
   await loginAs(7, "shopper@example.com")
-  const result = await postOrder(orderBody())
+  const result = await postOrder(capturedBody())
   assert.equal(result.status, 200)
   assert.equal(dbMock.db.orders.length, 1)
   assert.equal(usageCountFor("7"), 1)
@@ -132,7 +151,7 @@ test("offer usage is recorded once for the session user when an order is created
 test("welcome coupon usage is recorded for the session user when an order is created", async () => {
   seed()
   await loginAs(7, "shopper@example.com")
-  const result = await postOrder(orderBody({ couponCode: "WELCOME50", couponType: "welcome" }))
+  const result = await postOrder(capturedBody({ couponCode: "WELCOME50", couponType: "welcome" }))
   assert.equal(result.status, 200)
   assert.equal(dbMock.db.welcomeUsed.length, 1)
   assert.equal(Number(dbMock.db.welcomeUsed[0].user_id), 7)
@@ -142,11 +161,11 @@ test("welcome coupon usage is recorded for the session user when an order is cre
 test("usage is not recorded when the order is rejected with 409 or 400", async () => {
   seed()
   await loginAs(7, "shopper@example.com")
-  const mismatch = await postOrder(orderBody({ totalAmount: 1 }))
+  const mismatch = await postOrder(capturedBody({ totalAmount: 1 }))
   assert.equal(mismatch.status, 409)
-  const badCoupon = await postOrder(orderBody({ couponCode: "NOPE123" }))
+  const badCoupon = await postOrder(capturedBody({ couponCode: "NOPE123" }))
   assert.equal(badCoupon.status, 400)
-  const badQuantity = await postOrder(orderBody({ items: [{ menuItemId: 42, variantId: 5, quantity: 0 }] }))
+  const badQuantity = await postOrder(capturedBody({ items: [{ menuItemId: 42, variantId: 5, quantity: 0 }] }))
   assert.equal(badQuantity.status, 400)
   assert.equal(dbMock.db.orders.length, 0)
   assert.equal(dbMock.db.offerUsage.length, 0)
@@ -157,7 +176,7 @@ test("usage is not recorded when the online payment check fails", async () => {
   await loginAs(7, "shopper@example.com")
   razorpayRecords.orders["order_LOW2"] = { id: "order_LOW2", amount: 100, currency: "INR" }
   razorpayRecords.payments["pay_LOW2"] = { id: "pay_LOW2", order_id: "order_LOW2", amount: 100, currency: "INR", status: "captured" }
-  const result = await postOrder(orderBody({
+  const result = await postOrder(capturedBody({
     paymentMethod: "upi",
     paymentId: "pay_LOW2",
     razorpayOrderId: "order_LOW2",
@@ -168,7 +187,7 @@ test("usage is not recorded when the online payment check fails", async () => {
   assert.equal(dbMock.db.orders.length, 0)
   assert.equal(dbMock.db.offerUsage.length, 0)
 
-  const badSignature = await postOrder(orderBody({
+  const badSignature = await postOrder(capturedBody({
     paymentMethod: "upi",
     paymentId: "pay_LOW2",
     razorpayOrderId: "order_LOW2",
@@ -185,7 +204,7 @@ test("usage is recorded for a payment-verified online order", async () => {
   // 1800 - 180 + 70 delivery = 1690
   razorpayRecords.orders["order_OK2"] = { id: "order_OK2", amount: 169000, currency: "INR" }
   razorpayRecords.payments["pay_OK2"] = { id: "pay_OK2", order_id: "order_OK2", amount: 169000, currency: "INR", status: "captured" }
-  const result = await postOrder(orderBody({
+  const result = await postOrder(capturedBody({
     paymentMethod: "upi",
     paymentId: "pay_OK2",
     razorpayOrderId: "order_OK2",
@@ -200,7 +219,7 @@ test("order and usage are rolled back together when writing the order fails", as
   seed()
   await loginAs(7, "shopper@example.com")
   dbMock.db.failItemInsert = true
-  const result = await postOrder(orderBody())
+  const result = await postOrder(capturedBody())
   assert.equal(result.status, 500)
   assert.equal(dbMock.db.orders.length, 0)
   assert.equal(dbMock.db.offerUsage.length, 0)
@@ -209,7 +228,7 @@ test("order and usage are rolled back together when writing the order fails", as
 test("usage is recorded against the session user and a body userId is ignored", async () => {
   seed()
   await loginAs(7, "shopper@example.com")
-  const result = await postOrder(orderBody({ userId: 8 }))
+  const result = await postOrder(capturedBody({ userId: 8 }))
   assert.equal(result.status, 200)
   assert.equal(usageCountFor("7"), 1)
   assert.equal(usageCountFor("8"), 0)
@@ -219,12 +238,12 @@ test("the same order is not counted twice when the usage ledger is present", asy
   seed()
   dbMock.db.ledgerEnabled = true
   await loginAs(7, "shopper@example.com")
-  const result = await postOrder(orderBody())
+  const result = await postOrder(capturedBody())
   assert.equal(result.status, 200)
   assert.equal(dbMock.db.ledger.length, 1)
   const usage = await import("../lib/pricing/offer-usage.ts")
   const q = async (text: string, params: unknown[] = []) => dbMock.sql.query(text, params)
-  await usage.recordCouponUsage(q, Number(dbMock.db.orders[0].id), { code: "SPIN10AB12", kind: "offer", offerId: 11, discountAmount: 180 }, { userId: 7, email: "shopper@example.com" })
+  await usage.writeOrderWithUsage((tq: any) => usage.recordCouponUsage(tq, Number(dbMock.db.orders[0].id), { code: "SPIN10AB12", kind: "offer", offerId: 11, discountAmount: 180 }, { userId: 7, email: "shopper@example.com" }, null, { method: "upi", status: "paid" }))
   assert.equal(usageCountFor("7"), 1)
 })
 
@@ -283,10 +302,10 @@ test("per-user offer limit is enforced after usage is recorded by order creation
   seed()
   dbMock.db.offers[0].usage_limit_per_user = 1
   await loginAs(7, "shopper@example.com")
-  const first = await postOrder(orderBody())
+  const first = await postOrder(capturedBody())
   assert.equal(first.status, 200)
   assert.equal(usageCountFor("7"), 1)
-  const second = await postOrder(orderBody())
+  const second = await postOrder(capturedBody())
   assert.equal(second.status, 400)
   assert.equal(dbMock.db.orders.length, 1)
   assert.equal(usageCountFor("7"), 1)
@@ -300,9 +319,9 @@ test("per-user offer limit is enforced after usage is recorded by order creation
 test("welcome coupon cannot be reused after order creation records it", async () => {
   seed()
   await loginAs(7, "shopper@example.com")
-  const first = await postOrder(orderBody({ couponCode: "WELCOME50", couponType: "welcome" }))
+  const first = await postOrder(capturedBody({ couponCode: "WELCOME50", couponType: "welcome" }))
   assert.equal(first.status, 200)
-  const second = await postOrder(orderBody({ couponCode: "WELCOME50", couponType: "welcome" }))
+  const second = await postOrder(capturedBody({ couponCode: "WELCOME50", couponType: "welcome" }))
   assert.equal(second.status, 400)
   assert.equal(dbMock.db.orders.length, 1)
 })
