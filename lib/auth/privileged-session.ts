@@ -50,7 +50,7 @@ export async function verifySessionToken(
   if (!secretKey) return null
 
   try {
-    const { payload } = await jwtVerify(token, secretKey)
+    const { payload } = await jwtVerify(token, secretKey, { algorithms: ["HS256"], requiredClaims: ["exp"] })
     const userId = typeof payload.userId === "number" ? payload.userId : Number(payload.userId)
     if (!Number.isInteger(userId) || userId <= 0) return null
     const role = typeof payload.role === "string" ? payload.role.trim().toLowerCase() : "customer"

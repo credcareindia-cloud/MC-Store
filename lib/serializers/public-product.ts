@@ -359,6 +359,67 @@ export function toPublicProduct(raw: Record<string, unknown>): PublicProduct {
   return out
 }
 
+
+function asRecord(v: unknown): Record<string, unknown> {
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+}
+
+/**
+ * Public snapshot for a stored wishlist item.
+ * Keeps the public product allowlist plus the storefront display fields
+ * `default_currency` and `selectedVariant` (itself reduced to public variant fields).
+ */
+export function toPublicWishlistItem(raw: unknown): Record<string, unknown> {
+  if (typeof raw === "string") {
+    try { raw = JSON.parse(raw) } catch { raw = {} }
+  }
+  const src = asRecord(raw)
+  const out: Record<string, unknown> = { ...toPublicProduct(src) }
+  if (typeof src.default_currency === "string") out.default_currency = src.default_currency
+  if (src.selectedVariant && typeof src.selectedVariant === "object" && !Array.isArray(src.selectedVariant)) {
+    out.selectedVariant = toPublicVariant(src.selectedVariant as Record<string, unknown>)
+  }
+  return out
+}
+
+function toPublicCartLine(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+  const src = raw as Record<string, unknown>
+  const menu = asRecord(src.menuItem)
+  const menuOut: Record<string, unknown> = { ...toPublicProduct(menu) }
+  if (typeof menu.default_currency === "string") menuOut.default_currency = menu.default_currency
+  const out: Record<string, unknown> = {
+    menuItem: menuOut,
+    quantity: toNum(src.quantity, 1),
+  }
+  if (typeof src.specialRequests === "string") out.specialRequests = src.specialRequests
+  if (src.variant_id !== undefined && src.variant_id !== null) out.variant_id = toNum(src.variant_id)
+  if (src.selected_variant && typeof src.selected_variant === "object" && !Array.isArray(src.selected_variant)) {
+    out.selected_variant = toPublicVariant(src.selected_variant as Record<string, unknown>)
+  }
+  return out
+}
+
+/**
+ * Public snapshot for stored cart data. Accepts the array shape saved by the
+ * storefront, or an object wrapper with an `items` array.
+ */
+export function toPublicCartData(raw: unknown): unknown {
+  if (typeof raw === "string") {
+    try { raw = JSON.parse(raw) } catch { return [] }
+  }
+  if (Array.isArray(raw)) {
+    return raw.map(toPublicCartLine).filter((line) => line !== null)
+  }
+  if (raw && typeof raw === "object" && Array.isArray((raw as Record<string, unknown>).items)) {
+    const wrapper = raw as Record<string, unknown>
+    return {
+      items: (wrapper.items as unknown[]).map(toPublicCartLine).filter((line) => line !== null),
+    }
+  }
+  return []
+}
+
 /**
  * Admin/owner variant serializer. Must only be called after verified server-side role check.
  */

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { sql } from "@/lib/database"
+import { toPublicWishlistItem } from "@/lib/serializers/public-product"
 import jwt from 'jsonwebtoken'
 
 async function getAuthenticatedUser(request: NextRequest) {
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest) {
       ORDER BY created_at DESC
     `
 
-    const items = wishlistItems.map(item => item.product_data)    
+    const items = wishlistItems.map(item => toPublicWishlistItem(item.product_data))
     return NextResponse.json({ items })
   } catch (error) {
     console.error("Error fetching wishlist:", error)
@@ -85,7 +86,7 @@ export async function POST(request: NextRequest) {
 
     await sql`
       INSERT INTO wishlists (user_id, product_id, product_data)
-      VALUES (${user.id}, ${product.id}, ${JSON.stringify(product)})
+      VALUES (${user.id}, ${product.id}, ${JSON.stringify(toPublicWishlistItem(product))})
       ON CONFLICT (user_id, product_id) DO NOTHING
     `
     return NextResponse.json({ success: true, message: "Product added to wishlist" })
