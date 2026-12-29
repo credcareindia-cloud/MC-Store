@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { sql } from "@/lib/database"
+import { verifySessionToken } from "@/lib/auth/privileged-session"
 import { cookies } from "next/headers"
 import { jwtVerify } from "jose"
 
@@ -119,37 +120,25 @@ export async function POST(request: Request) {
 
 export async function GET() {
   try {
-    // Ensure table exists
-    await sql`
-      CREATE TABLE IF NOT EXISTS reservations (
-        id SERIAL PRIMARY KEY,
-        user_id INTEGER,
-        customer_name VARCHAR(255) NOT NULL,
-        customer_email VARCHAR(255),
-        customer_phone VARCHAR(20) NOT NULL,
-        party_size INTEGER NOT NULL,
-        reservation_date DATE NOT NULL,
-        reservation_time TIME NOT NULL,
-        special_requests TEXT,
-        table_preference VARCHAR(50),
-        occasion VARCHAR(50),
-        dietary_restrictions TEXT,
-        confirmation_code VARCHAR(20),
-        status VARCHAR(20) DEFAULT 'pending',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    const cookieStore = await cookies()
+    const token = cookieStore.get("auth-token")?.value
+    const actor = await verifySessionToken(token)
+
+    if (!actor) {
+      return NextResponse.json(
+        { error: "Not authenticated" },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
       )
-    `
+    }
 
-    const reservations = await sql`
-      SELECT * FROM reservations 
-      ORDER BY reservation_date DESC, reservation_time DESC
-      LIMIT 50
-    `
-
-    return NextResponse.json(reservations)
-  } catch (error) {
-    console.error("Error fetching reservations:", error)
-    return NextResponse.json({ error: "Failed to fetch reservations" }, { status: 500 })
+    return NextResponse.json(
+      { error: "This listing is no longer available. Use /api/user/reservations." },
+      { status: 410, headers: { "Cache-Control": "no-store" } }
+    )
+  } catch {
+    return NextResponse.json(
+      { error: "Not authenticated" },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    )
   }
 }
