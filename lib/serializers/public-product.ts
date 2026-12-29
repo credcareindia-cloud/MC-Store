@@ -84,7 +84,7 @@ export interface PublicVariant {
   mrp: number
   image_url: string | null
   image_urls: string[]
-  attributes: Record<string, unknown>
+  attributes: Record<string, unknown> | unknown[]
   status: string
   stock: number
   price_inr: number
@@ -203,9 +203,14 @@ export const PUBLIC_NESTED_DETAIL_KEYS = [
   "specifications",
   "specification",
   "specs",
+  "key",
 ] as const
 
-const PUBLIC_NESTED_DETAIL_KEY_SET = new Set<string>(PUBLIC_NESTED_DETAIL_KEYS)
+// Matched case-insensitively, so "Color", "COLOR" and "color" are treated the same.
+const PUBLIC_NESTED_DETAIL_KEY_SET = new Set<string>(PUBLIC_NESTED_DETAIL_KEYS.map((k) => k.toLowerCase()))
+
+// Keys that can carry the attribute name in key/value style entries.
+const DETAIL_NAME_KEYS = new Set(["key", "name", "label", "title"])
 
 // Defense in depth: drop keys whose names match internal pricing terms at any depth.
 const INTERNAL_NESTED_KEY_PATTERN = new RegExp(
@@ -215,23 +220,67 @@ const INTERNAL_NESTED_KEY_PATTERN = new RegExp(
 
 const BLOCKED_OBJECT_KEYS = new Set(["__proto__", "prototype", "constructor"])
 
+function isInternalDetailName(value: unknown): boolean {
+  return typeof value === "string" && INTERNAL_NESTED_KEY_PATTERN.test(value)
+}
+
+/** Parse a JSON string into an object or array; anything else is left unchanged. */
+function parseJsonContainer(value: unknown): unknown {
+  if (typeof value !== "string") return value
+  const trimmed = value.trim()
+  if (!(trimmed.startsWith("{") || trimmed.startsWith("[") || trimmed.startsWith('"'))) return value
+  try {
+    let parsed = JSON.parse(trimmed)
+    // Handle double-encoded JSON strings.
+    if (typeof parsed === "string") {
+      const inner = parsed.trim()
+      if (inner.startsWith("{") || inner.startsWith("[")) parsed = JSON.parse(inner)
+    }
+    return parsed
+  } catch {
+    return value
+  }
+}
+
 function sanitizePublicNestedValue(value: unknown, depth: number): unknown {
   if (depth > 6) return undefined
   if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return value
   }
   if (Array.isArray(value)) {
-    return value
-      .map((item) => sanitizePublicNestedValue(item, depth + 1))
-      .filter((item) => item !== undefined)
+    // A key/value pair passed on its own, for example as a features entry.
+    if (value.length === 2 && typeof value[0] === "string" && !Array.isArray(value[1]) && typeof value[1] !== "object") {
+      if (isInternalDetailName(value[0])) return undefined
+      const cleanedValue = sanitizePublicNestedValue(parseJsonContainer(value[1]), depth + 1)
+      return cleanedValue === undefined ? undefined : [value[0], cleanedValue]
+    }
+    const out: unknown[] = []
+    for (const item of value) {
+      // Key/value pair entries such as ["Material", "ABS"].
+      if (Array.isArray(item) && item.length === 2 && typeof item[0] === "string") {
+        if (isInternalDetailName(item[0])) continue
+        const cleanedValue = sanitizePublicNestedValue(parseJsonContainer(item[1]), depth + 2)
+        if (cleanedValue !== undefined) out.push([item[0], cleanedValue])
+        continue
+      }
+      const cleaned = sanitizePublicNestedValue(item, depth + 1)
+      if (cleaned !== undefined) out.push(cleaned)
+    }
+    return out
   }
   if (value && typeof value === "object") {
+    const source = value as Record<string, unknown>
+    // Key/value style objects such as { key: "Material", value: "ABS" }:
+    // drop the whole entry when the attribute name is an internal pricing term.
+    for (const [key, nested] of Object.entries(source)) {
+      if (DETAIL_NAME_KEYS.has(key.toLowerCase()) && isInternalDetailName(nested)) return undefined
+    }
     const out: Record<string, unknown> = {}
-    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+    for (const [key, nested] of Object.entries(source)) {
       if (BLOCKED_OBJECT_KEYS.has(key)) continue
-      if (!PUBLIC_NESTED_DETAIL_KEY_SET.has(key)) continue
+      if (!PUBLIC_NESTED_DETAIL_KEY_SET.has(key.toLowerCase())) continue
       if (INTERNAL_NESTED_KEY_PATTERN.test(key)) continue
-      const cleaned = sanitizePublicNestedValue(nested, depth + 1)
+      const cleaned = sanitizePublicNestedValue(parseJsonContainer(nested), depth + 1)
       if (cleaned !== undefined) out[key] = cleaned
     }
     return out
@@ -239,9 +288,18 @@ function sanitizePublicNestedValue(value: unknown, depth: number): unknown {
   return undefined
 }
 
-/** Allowlisted copy of a variant attributes object. */
-export function toPublicAttributes(raw: unknown): Record<string, unknown> {
-  const cleaned = sanitizePublicNestedValue(toPlainObject(raw), 0)
+/**
+ * Allowlisted copy of variant attributes.
+ * Accepts an object, an array (of objects or key/value pairs) or a JSON string
+ * holding either shape, and keeps the original public shape.
+ */
+export function toPublicAttributes(raw: unknown): Record<string, unknown> | unknown[] {
+  const parsed = parseJsonContainer(raw)
+  if (Array.isArray(parsed)) {
+    const cleaned = sanitizePublicNestedValue(parsed, 0)
+    return Array.isArray(cleaned) ? cleaned : []
+  }
+  const cleaned = sanitizePublicNestedValue(toPlainObject(parsed), 0)
   return cleaned && typeof cleaned === "object" && !Array.isArray(cleaned)
     ? (cleaned as Record<string, unknown>)
     : {}
@@ -249,6 +307,12 @@ export function toPublicAttributes(raw: unknown): Record<string, unknown> {
 
 /** Allowlisted copy of a product features array (strings pass through; objects are filtered). */
 export function toPublicFeatures(raw: unknown): unknown[] {
+  raw = parseJsonContainer(raw)
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    // Features stored as a single object are returned as a one-entry array.
+    const cleaned = sanitizePublicNestedValue(raw, 0)
+    return cleaned === undefined ? [] : [cleaned]
+  }
   if (!Array.isArray(raw)) return []
   const out: unknown[] = []
   for (const item of raw) {
