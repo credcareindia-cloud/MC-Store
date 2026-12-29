@@ -1,6 +1,7 @@
 "use client"
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
+import { THIRD_PARTY_SIGNIN_ENABLED } from "@/lib/config/third-party-signin"
 
 interface User {
   id: number | string   
@@ -80,6 +81,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const loginWithGoogle = async (data: { credential?: string; token?: string; email?: string; name?: string; image?: string }) => {
+    if (!THIRD_PARTY_SIGNIN_ENABLED) {
+      throw new Error("Service temporarily unavailable")
+    }
     const response = await fetch("/api/auth/google", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
