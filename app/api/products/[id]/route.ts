@@ -5,6 +5,7 @@
  */
 import { NextResponse } from "next/server"
 import { getProductById } from "@/lib/services/product-service"
+import { toPublicProduct } from "@/lib/serializers/public-product"
 
 export const dynamic = "force-dynamic"
 
@@ -26,7 +27,7 @@ export async function GET(
       return NextResponse.json({ error: "Product not found" }, { status: 404 })
     }
 
-    return NextResponse.json({ product })
+    return NextResponse.json({ product: toPublicProduct(product as unknown as Record<string, unknown>) })
   } catch (error) {
     console.error("[/api/products/[id]] Error:", error)
     return NextResponse.json(

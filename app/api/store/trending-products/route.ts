@@ -8,6 +8,7 @@
 
 import { NextResponse } from "next/server"
 import { getTrendingProducts } from "@/lib/services/product-service"
+import { toPublicVariant } from "@/lib/serializers/public-product"
 
 export const dynamic = "force-dynamic"
 export const fetchCache = "force-no-store"
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
       category_id: p.category_id,
       brand: p.brand ?? "",
       is_available: (p.stock_quantity ?? p.total_stock ?? 0) > 0,
-      variants: p.variants ?? []
+      variants: (p.variants ?? []).map((v) => toPublicVariant(v as unknown as Record<string, unknown>))
     }))
 
     return NextResponse.json(

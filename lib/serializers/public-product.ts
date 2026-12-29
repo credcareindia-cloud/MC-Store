@@ -1,0 +1,305 @@
+import { isPrivilegedActor, type VerifiedSessionActor } from "../auth/privileged-session.ts"
+
+/**
+ * Explicit allowlist of public variant fields.
+ * Internal pricing/cost fields (cost_price, msp, wholesale_price, purchase_price,
+ * margin, supplier_*, etc.) are intentionally excluded and must never be added here.
+ */
+export const PUBLIC_VARIANT_ALLOWLIST_KEYS = [
+  "id",
+  "product_id",
+  "name",
+  "sku",
+  "barcode",
+  "color",
+  "size",
+  "price",
+  "mrp",
+  "image_url",
+  "image_urls",
+  "attributes",
+  "status",
+  "stock",
+  "price_inr",
+  "discount_inr",
+  "price_aed",
+  "discount_aed",
+  "available_inr",
+  "available_aed",
+  "stock_quantity",
+] as const
+
+/**
+ * Explicit allowlist of public product fields.
+ */
+export const PUBLIC_PRODUCT_ALLOWLIST_KEYS = [
+  "id",
+  "name",
+  "description",
+  "price",
+  "price_aed",
+  "price_inr",
+  "mrp",
+  "mrp_inr",
+  "mrp_aed",
+  "primary_currency",
+  "image_url",
+  "image_urls",
+  "video_url",
+  "category_id",
+  "category_name",
+  "is_available",
+  "is_featured",
+  "is_new",
+  "features",
+  "specifications_text",
+  "warranty_months",
+  "brand",
+  "model",
+  "condition_type",
+  "shop_category",
+  "stock_quantity",
+  "sku",
+  "variants",
+  "own_ecom_status",
+  "created_at",
+  "updated_at",
+  "total_stock",
+] as const
+
+export const PUBLIC_PRODUCT_OPTIONAL_KEYS = [
+  "avg_rating",
+  "total_reviews",
+] as const
+
+export interface PublicVariant {
+  id: number
+  product_id: number
+  name: string
+  sku: string | null
+  barcode: string | null
+  color: string | null
+  size: string | null
+  price: number
+  mrp: number
+  image_url: string | null
+  image_urls: string[]
+  attributes: Record<string, unknown>
+  status: string
+  stock: number
+  price_inr: number
+  discount_inr: number
+  price_aed: number
+  discount_aed: number
+  available_inr: boolean
+  available_aed: boolean
+  stock_quantity: number
+}
+
+export interface AdminVariant extends PublicVariant {
+  cost_price: number | null
+  msp: number | null
+}
+
+export interface PublicProduct {
+  id: number
+  name: string
+  description: string
+  price: number
+  price_aed: number
+  price_inr: number
+  mrp: number
+  mrp_inr: number
+  mrp_aed: number
+  primary_currency: string
+  image_url: string | null
+  image_urls: string[]
+  video_url: string | null
+  category_id: number | null
+  category_name: string
+  is_available: boolean
+  is_featured: boolean
+  is_new: boolean
+  features: unknown[]
+  specifications_text: string
+  warranty_months: number
+  brand: string
+  model: string
+  condition_type: string
+  shop_category: string
+  stock_quantity: number
+  sku: string
+  variants: PublicVariant[]
+  own_ecom_status: string
+  created_at: string
+  updated_at: string
+  total_stock: number
+  avg_rating?: number
+  total_reviews?: number
+}
+
+export interface AdminProduct extends Omit<PublicProduct, "variants"> {
+  msp: number | null
+  variants: AdminVariant[]
+}
+
+function toNum(v: unknown, fallback = 0): number {
+  const n = typeof v === "number" ? v : parseFloat(String(v ?? fallback))
+  return Number.isFinite(n) ? n : fallback
+}
+
+function toNullableNum(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null
+  const n = typeof v === "number" ? v : parseFloat(String(v))
+  return Number.isFinite(n) ? n : null
+}
+
+function toStringArray(v: unknown): string[] {
+  if (!Array.isArray(v)) return []
+  return v.filter((x): x is string => typeof x === "string" && x.length > 0)
+}
+
+function toPlainObject(v: unknown): Record<string, unknown> {
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    return v as Record<string, unknown>
+  }
+  return {}
+}
+
+/**
+ * Explicit allowlist serializer for a public product variant.
+ * Picks only named public fields; never spreads or deletes from raw input.
+ */
+export function toPublicVariant(raw: Record<string, unknown>): PublicVariant {
+  const price = toNum(raw.price)
+  const rawMrp = toNum(raw.mrp)
+  const mrp = rawMrp > 0 ? rawMrp : price
+  const stock = toNum(raw.stock ?? raw.stock_quantity)
+  const status = String(raw.status ?? "active")
+  const priceInr = raw.price_inr !== undefined ? toNum(raw.price_inr) : (mrp > 0 ? mrp : price)
+  const discountInr = raw.discount_inr !== undefined ? toNum(raw.discount_inr) : price
+  const priceAed = raw.price_aed !== undefined ? toNum(raw.price_aed) : parseFloat((priceInr / 22.5).toFixed(2))
+  const discountAed = raw.discount_aed !== undefined ? toNum(raw.discount_aed) : parseFloat((discountInr / 22.5).toFixed(2))
+
+  return {
+    id: toNum(raw.id),
+    product_id: toNum(raw.product_id),
+    name: String(raw.name ?? "Default"),
+    sku: typeof raw.sku === "string" ? raw.sku : null,
+    barcode: typeof raw.barcode === "string" ? raw.barcode : null,
+    color: typeof raw.color === "string" ? raw.color : null,
+    size: typeof raw.size === "string" ? raw.size : null,
+    price,
+    mrp,
+    image_url: typeof raw.image_url === "string" && raw.image_url.trim() !== "" ? raw.image_url.trim() : null,
+    image_urls: toStringArray(raw.image_urls),
+    attributes: toPlainObject(raw.attributes),
+    status,
+    stock,
+    price_inr: priceInr,
+    discount_inr: discountInr,
+    price_aed: priceAed,
+    discount_aed: discountAed,
+    available_inr: typeof raw.available_inr === "boolean" ? raw.available_inr : (status === "active" && (price > 0 || mrp > 0)),
+    available_aed: typeof raw.available_aed === "boolean" ? raw.available_aed : (status === "active" && (price > 0 || mrp > 0)),
+    stock_quantity: raw.stock_quantity !== undefined ? toNum(raw.stock_quantity) : stock,
+  }
+}
+
+/**
+ * Explicit allowlist serializer for a public storefront product.
+ * Picks only named public fields and serializes every nested variant via toPublicVariant.
+ */
+export function toPublicProduct(raw: Record<string, unknown>): PublicProduct {
+  const rawVariants = Array.isArray(raw.variants) ? raw.variants : []
+  const variants = rawVariants.map((v) =>
+    toPublicVariant((v && typeof v === "object" ? v : {}) as Record<string, unknown>)
+  )
+
+  const out: PublicProduct = {
+    id: toNum(raw.id),
+    name: String(raw.name ?? ""),
+    description: typeof raw.description === "string" ? raw.description : "",
+    price: toNum(raw.price),
+    price_aed: toNum(raw.price_aed),
+    price_inr: toNum(raw.price_inr),
+    mrp: toNum(raw.mrp),
+    mrp_inr: toNum(raw.mrp_inr),
+    mrp_aed: toNum(raw.mrp_aed),
+    primary_currency: typeof raw.primary_currency === "string" ? raw.primary_currency : "INR",
+    image_url: typeof raw.image_url === "string" && raw.image_url.trim() !== "" ? raw.image_url.trim() : null,
+    image_urls: toStringArray(raw.image_urls),
+    video_url: typeof raw.video_url === "string" && raw.video_url.trim() !== "" ? raw.video_url.trim() : null,
+    category_id: raw.category_id !== null && raw.category_id !== undefined ? toNum(raw.category_id) : null,
+    category_name: typeof raw.category_name === "string" ? raw.category_name : "Common",
+    is_available: Boolean(raw.is_available),
+    is_featured: Boolean(raw.is_featured),
+    is_new: Boolean(raw.is_new),
+    features: Array.isArray(raw.features) ? raw.features : [],
+    specifications_text: typeof raw.specifications_text === "string" ? raw.specifications_text : "",
+    warranty_months: toNum(raw.warranty_months),
+    brand: typeof raw.brand === "string" ? raw.brand : "",
+    model: typeof raw.model === "string" ? raw.model : "",
+    condition_type: typeof raw.condition_type === "string" ? raw.condition_type : "none",
+    shop_category: typeof raw.shop_category === "string" ? raw.shop_category : "Both",
+    stock_quantity: toNum(raw.stock_quantity),
+    sku: typeof raw.sku === "string" ? raw.sku : "",
+    variants,
+    own_ecom_status: String(raw.own_ecom_status ?? "active"),
+    created_at: typeof raw.created_at === "string" ? raw.created_at : new Date().toISOString(),
+    updated_at: typeof raw.updated_at === "string" ? raw.updated_at : new Date().toISOString(),
+    total_stock: toNum(raw.total_stock),
+  }
+
+  if (raw.avg_rating !== undefined) {
+    out.avg_rating = toNum(raw.avg_rating)
+  }
+  if (raw.total_reviews !== undefined) {
+    out.total_reviews = toNum(raw.total_reviews)
+  }
+
+  return out
+}
+
+/**
+ * Admin/owner variant serializer. Must only be called after verified server-side role check.
+ */
+export function toAdminVariant(raw: Record<string, unknown>): AdminVariant {
+  const pub = toPublicVariant(raw)
+  return {
+    ...pub,
+    cost_price: toNullableNum(raw.cost_price),
+    msp: toNullableNum(raw.msp),
+  }
+}
+
+/**
+ * Admin/owner product serializer. Must only be called after verified server-side role check.
+ */
+export function toAdminProduct(raw: Record<string, unknown>): AdminProduct {
+  const pub = toPublicProduct(raw)
+  const rawVariants = Array.isArray(raw.variants) ? raw.variants : []
+  const variants = rawVariants.map((v) =>
+    toAdminVariant((v && typeof v === "object" ? v : {}) as Record<string, unknown>)
+  )
+  return {
+    ...pub,
+    msp: toNullableNum(raw.msp),
+    variants,
+  }
+}
+
+/**
+ * Role-aware serializer: returns cost/internal pricing ONLY for a server-verified
+ * admin or owner session. Anonymous callers and non-privileged staff/customers
+ * always receive the strict public allowlist.
+ */
+export function serializeProductForActor(
+  raw: Record<string, unknown>,
+  actor: VerifiedSessionActor | null | undefined
+): PublicProduct | AdminProduct {
+  if (isPrivilegedActor(actor)) {
+    return toAdminProduct(raw)
+  }
+  return toPublicProduct(raw)
+}

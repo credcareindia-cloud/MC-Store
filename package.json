@@ -6,7 +6,8 @@
     "build": "next build",
     "dev": "next dev",
     "lint": "next lint",
-    "start": "next start"
+    "start": "next start",
+    "test": "node --test tests/*.test.ts"
   },
   "dependencies": {
     "@auth/neon-adapter": "^1.10.0",
