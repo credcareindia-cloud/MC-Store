@@ -144,9 +144,7 @@ export function productSellingPrice(row: { price: unknown }, currency: Currency)
 
 /** Delivery fee rules copied from the order page and the existing orders route. */
 export function calculateDeliveryFee(orderType: unknown, currency: Currency, subtotal: number, deliveryState: unknown): number {
-  // Charge delivery unless the order is an explicit pickup.
-  const type = String(orderType ?? "").toLowerCase()
-  if (type === "pickup" || type === "takeaway") return 0
+  // Checkout is delivery-only, so every order type uses the same delivery fee rules.
   if (currency === "AED") {
     if (subtotal >= 200) return 0
     if (subtotal >= 50) return 10

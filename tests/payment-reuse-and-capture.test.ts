@@ -90,6 +90,7 @@ test("payment id is stored in razorpay_payment_id when only paymentId is sent", 
   const first = await postOrder(body)
   assert.equal(first.status, 200)
   assert.equal(dbMock.db.orders[0].razorpay_payment_id, "pay_ONLYPID1")
+  assert.equal(dbMock.db.orders[0].payment_id, "pay_ONLYPID1")
   assert.equal(dbMock.db.orders[0].payment_status, "paid")
 
   const second = await postOrder(onlineBody("ONLYPID1"))
@@ -99,7 +100,7 @@ test("payment id is stored in razorpay_payment_id when only paymentId is sent", 
 
 test("payment id reuse is detected against an older row that only has payment_id", async () => {
   seed()
-  dbMock.db.orders.push({ id: 99, payment_id: "pay_LEGACY1", razorpay_payment_id: null })
+  dbMock.db.orders.push({ id: 99, payment_method: "upi", payment_id: "pay_LEGACY1", razorpay_payment_id: null })
   const result = await postOrder(onlineBody("LEGACY1"))
   assert.equal(result.status, 409)
   assert.equal(dbMock.db.orders.length, 1)
@@ -177,14 +178,14 @@ test("non-online payment methods stay pending and skip Razorpay", async () => {
   }
 })
 
-test("delivery is charged unless the order is an explicit pickup", async () => {
+test("delivery uses the same rules for every order type", async () => {
   seed()
   const base = { currency: "INR", deliveryState: "Kerala", items: [{ menuItemId: 42, variantId: 5, quantity: 1 }] }
   assert.equal((await pricing.calculateCheckoutTotals({ ...base, orderType: "delivery" }, null)).deliveryFee, 70)
   assert.equal((await pricing.calculateCheckoutTotals({ ...base, orderType: undefined }, null)).deliveryFee, 70)
   assert.equal((await pricing.calculateCheckoutTotals({ ...base, orderType: "dine-in" }, null)).deliveryFee, 70)
-  assert.equal((await pricing.calculateCheckoutTotals({ ...base, orderType: "pickup" }, null)).deliveryFee, 0)
-  assert.equal((await pricing.calculateCheckoutTotals({ ...base, orderType: "takeaway" }, null)).deliveryFee, 0)
+  assert.equal((await pricing.calculateCheckoutTotals({ ...base, orderType: "pickup" }, null)).deliveryFee, 70)
+  assert.equal((await pricing.calculateCheckoutTotals({ ...base, orderType: "takeaway" }, null)).deliveryFee, 70)
 })
 
 test("order items store the variant that was priced", async () => {
@@ -255,4 +256,31 @@ test("guest coupon total limit uses summed usage counts", async () => {
     items: [{ menuItemId: 42, variantId: 5, quantity: 2 }],
   })
   assert.equal(result.status, 400)
+})
+
+test("non-online orders do not store a Razorpay payment id or prevent a later online order", async () => {
+  seed()
+  const online = onlineBody("VICTIM")
+  const prepaid = { ...online, paymentMethod: "prepaid", paymentId: "pay_VICTIM", razorpayPaymentId: "pay_VICTIM" }
+  const noMethod: Record<string, unknown> = { ...prepaid }
+  delete noMethod.paymentMethod
+
+  assert.equal((await postOrder(prepaid)).status, 200)
+  assert.equal((await postOrder(noMethod)).status, 200)
+  assert.equal(dbMock.db.orders.length, 2)
+  for (const order of dbMock.db.orders) {
+    assert.equal(order.razorpay_payment_id, null)
+    assert.equal(order.payment_status, "pending")
+  }
+  assert.equal(razorpayCalls, 0)
+
+  const paid = await postOrder(online)
+  assert.equal(paid.status, 200)
+  assert.equal(dbMock.db.orders.length, 3)
+  const saved = dbMock.db.orders[2]
+  assert.equal(saved.razorpay_payment_id, "pay_VICTIM")
+  assert.equal(saved.payment_id, "pay_VICTIM")
+  assert.equal(saved.payment_status, "paid")
+
+  assert.equal((await postOrder(online)).status, 409)
 })

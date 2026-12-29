@@ -112,9 +112,9 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
     return [{ order_count: db.orders.filter((o) => String(o.user_id) === String(params[0]) || String(o.clerk_user_id) === String(params[1])).length }]
   }
   if (/SELECT order_number FROM orders/i.test(t)) return []
-  if (/FROM orders/i.test(t) && /razorpay_payment_id = \$1 OR payment_id = \$2/i.test(t)) {
+  if (/FROM orders/i.test(t) && /razorpay_payment_id = \$1 OR \(payment_method = 'upi' AND payment_id = \$2\)/i.test(t)) {
     return db.orders
-      .filter((o) => (o.razorpay_payment_id != null && o.razorpay_payment_id === params[0]) || (o.payment_id != null && o.payment_id === params[1]))
+      .filter((o) => (o.razorpay_payment_id != null && o.razorpay_payment_id === params[0]) || (o.payment_method === 'upi' && o.payment_id != null && o.payment_id === params[1]))
       .map((o) => ({ id: o.id }))
   }
   if (/INSERT INTO orders/i.test(t)) {
@@ -130,7 +130,7 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
         throw err
       }
     }
-    const row = { id, order_number: params[0], params, payment_id: params[8] ?? null, razorpay_payment_id: rzp, payment_status: params[9] }
+    const row = { id, order_number: params[0], params, payment_id: params[8] ?? null, payment_method: params[7], razorpay_payment_id: rzp, payment_status: params[9] }
     db.orders.push(row)
     return [{ id, order_number: "MC-" + (10000 + id) }]
   }

@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Payment verification failed:", error)
     return NextResponse.json(
-      { error: "Payment verification failed", details: error instanceof Error ? error.message : 'Unknown error' },
+      { error: "Payment verification failed" },
       { status: 500 }
     )
   }

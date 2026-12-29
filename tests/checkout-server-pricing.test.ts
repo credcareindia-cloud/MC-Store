@@ -161,7 +161,8 @@ test("AED prices use the storefront conversion and rounding", async () => {
   )
   assert.equal(totals.lines[0].unitPrice, 44.44)
   assert.equal(totals.subtotal, 133.32)
-  assert.equal(totals.total, 133.32)
+  assert.equal(totals.deliveryFee, 10)
+  assert.equal(totals.total, 143.32)
 
   // Product without variants: 450 / 22.5 = 20 AED, delivery for AED subtotal under 50 is 20.
   const withDelivery = await pricing.calculateCheckoutTotals(
