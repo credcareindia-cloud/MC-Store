@@ -21,6 +21,7 @@ import {
   SelectValue
 } from "@/components/ui/select"
 import { RETURN_REASONS, isItemEligibleForReturn, ActiveReturnItem } from "@/lib/utils/return-eligibility"
+import { compressImage } from "@/lib/compress-image"
 import { Package, AlertCircle, Upload, X, Loader2, CheckCircle2, RotateCcw } from "lucide-react"
 import Image from "next/image"
 import toast from "react-hot-toast"
@@ -178,9 +179,16 @@ export function ReturnRequestModal({
       // 1. Try server upload first
       let uploadedUrl: string | null = null
       try {
-        const response = await fetch(`/api/upload?filename=${encodeURIComponent(file.name)}`, {
+        let uploadFile: Blob = file
+        if (
+          file.size > 4 * 1024 * 1024 &&
+          ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)
+        ) {
+          uploadFile = (await compressImage(file)).file
+        }
+        const response = await fetch("/api/upload", {
           method: "POST",
-          body: file
+          body: uploadFile
         })
 
         if (response.ok) {
