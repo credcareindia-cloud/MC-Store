@@ -56,6 +56,7 @@ export interface AppliedCoupon {
   code: string
   kind: "offer" | "welcome"
   offerId: number | null
+  welcomeCouponId?: number | null
   discountAmount: number
 }
 
@@ -453,7 +454,7 @@ async function evaluateWelcomeCoupon(
     throw new CheckoutPricingError("Coupon is not valid", 400)
   }
 
-  return { code: String(coupon.code), kind: "welcome", offerId: null, discountAmount: roundMoney(discount) }
+  return { code: String(coupon.code), kind: "welcome", offerId: null, welcomeCouponId: Number(coupon.id), discountAmount: roundMoney(discount) }
 }
 
 /**

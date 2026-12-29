@@ -13,6 +13,7 @@ import {
   toMinorUnits,
 } from "@/lib/pricing/checkout-total"
 import { verifyRazorpayPaymentForOrder } from "@/lib/pricing/razorpay-payment-check"
+import { recordCouponUsage, writeOrderWithUsage } from "@/lib/pricing/offer-usage"
 
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || "your-secret-key-change-in-production")
 
@@ -824,7 +825,8 @@ export async function POST(request: Request) {
     console.log('Generated order number:', orderNumber)
 
     // Insert order with ALL required columns including order_number and final_total
-    const [order] = await sql`
+    const order = await writeOrderWithUsage(async (q, txSql) => {
+    const [order] = await txSql`
       INSERT INTO orders (
         order_number,
         user_id, clerk_user_id, customer_name, customer_email, customer_phone, 
@@ -877,7 +879,7 @@ export async function POST(request: Request) {
       const totalPrice = pricedLine.lineTotal
       const originalPrice = pricedLine.originalPrice || unitPrice
 
-      await sql`
+      await txSql`
         INSERT INTO order_items (
           order_id, menu_item_id, variant_id, menu_item_name, variant_name,
           quantity, unit_price, original_price, total_price, currency,
@@ -903,6 +905,16 @@ export async function POST(request: Request) {
       `
 
     }
+
+    // Record coupon / offer usage once, for the session user, in the same transaction.
+    await recordCouponUsage(
+      q,
+      Number(order.id),
+      priced.coupon,
+      user ? { userId: user.userId, email: user.email } : null
+    )
+    return order
+    })
 
     console.log('Order completed successfully')
 

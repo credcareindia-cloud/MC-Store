@@ -1,6 +1,7 @@
 // File: app/api/offers/validate/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/database";
+import { getCouponSessionUser } from "@/lib/auth/coupon-session";
 
 export async function POST(request: NextRequest) {
   try {
@@ -9,7 +10,6 @@ export async function POST(request: NextRequest) {
       orderTotal,
       shopId,
       userType,
-      userId,
       cartItems,
       currency = 'AED',
     } = await request.json();
@@ -21,16 +21,19 @@ export async function POST(request: NextRequest) {
 
     const currencySymbol = currency === 'AED' ? 'AED' : '₹';
 
+    // The user comes from the session. A userId in the request body is ignored.
+    // Guests keep the existing non-user-specific validation path.
+    const sessionUser = await getCouponSessionUser();
+    const userId: string = sessionUser ? String(sessionUser.userId) : 'guest';
+
     let internalUserId: number | null = null;
-    if (userId && typeof userId === 'string' && userId !== 'guest') {
+    if (sessionUser) {
       const userRows = await sql`
-        SELECT id FROM users WHERE clerk_id = ${userId} OR email = ${userId} LIMIT 1
+        SELECT id FROM users WHERE id::text = ${userId} OR clerk_id = ${userId} OR email = ${sessionUser.email ?? ""} LIMIT 1
       `;
       if (userRows.length > 0) {
         internalUserId = userRows[0].id;
       }
-    } else if (typeof userId === 'number') {
-      internalUserId = userId;
     }
     const offers = await sql`
       SELECT * FROM offers

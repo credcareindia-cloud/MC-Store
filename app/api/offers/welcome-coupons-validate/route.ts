@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/database";
+import { getCouponSessionUser } from "@/lib/auth/coupon-session";
 
 export async function POST(request: NextRequest) {
   try {
     const {
-      userId,
-      userEmail,
       couponCode,
       orderTotal,
       currency = "AED",
@@ -19,6 +18,12 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    // The user comes from the session. userId / userEmail in the body are ignored.
+    // Welcome coupons require login, as before.
+    const sessionUser = await getCouponSessionUser();
+    const userId: string | null = sessionUser ? String(sessionUser.userId) : null;
+    const userEmail: string = sessionUser?.email ?? "";
 
     if (!userId) {
       return NextResponse.json(
@@ -79,7 +84,7 @@ export async function POST(request: NextRequest) {
 
     // ------------------- USER ID RESOLUTION -------------------
     const userRows = await sql`
-        SELECT id FROM users WHERE clerk_id = ${userId} OR email = ${userEmail} LIMIT 1
+        SELECT id FROM users WHERE id::text = ${userId} OR clerk_id = ${userId} OR email = ${userEmail} LIMIT 1
     `;
 
     if (userRows.length === 0) {
