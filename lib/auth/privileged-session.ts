@@ -8,11 +8,35 @@ export interface VerifiedSessionActor {
 }
 
 const RETIRED_DEFAULT_SECRETS = new Set([
-  "your-secret-key-change-in-production",
   "changeme",
   "secret",
+  "password",
+  "jwtsecret",
+  "defaultsecret",
 ])
 
+const INVALID_CONFIGURATION_MARKERS = [
+  ["your", "secret"].join(""),
+  ["your", "jwt"].join(""),
+  ["your", "key"].join(""),
+  ["change", "inproduction"].join(""),
+  ["change", "me"].join(""),
+  ["replace", "me"].join(""),
+  ["replace", "this"].join(""),
+  ["default", "secret"].join(""),
+  ["default", "jwt"].join(""),
+  ["default", "key"].join(""),
+  ["fallback", "secret"].join(""),
+  ["dev", "secret"].join(""),
+  ["development", "secret"].join(""),
+  ["my", "secret"].join(""),
+  ["my", "supersecret"].join(""),
+  ["placeholder"].join(""),
+  ["example", "secret"].join(""),
+  ["secret", "example"].join(""),
+]
+
+const MIN_JWT_SECRET_LENGTH = 32
 const PRIVILEGED_ROLES = new Set(["admin", "owner"])
 
 /**
@@ -20,12 +44,43 @@ const PRIVILEGED_ROLES = new Set(["admin", "owner"])
  * Refuses missing, short, or known placeholder defaults so privileged
  * endpoints can never verify tokens forged with a public literal.
  */
-export function resolveStrictJwtSecret(rawSecret: string | undefined = process.env.JWT_SECRET): Uint8Array | null {
-  if (!rawSecret) return null
+export function resolveStrictJwtSecret(...args: [] | [rawSecret: string | undefined]): Uint8Array | null {
+  const rawSecret = args.length === 0 ? process.env.JWT_SECRET : args[0]
+  if (!rawSecret || typeof rawSecret !== "string") return null
   const trimmed = rawSecret.trim()
-  if (trimmed.length < 16) return null
-  if (RETIRED_DEFAULT_SECRETS.has(trimmed)) return null
+  if (trimmed.length < MIN_JWT_SECRET_LENGTH) return null
+
+  const normalized = trimmed.toLowerCase().replace(/[^a-z0-9]/g, "")
+  if (RETIRED_DEFAULT_SECRETS.has(normalized)) return null
+  if (INVALID_CONFIGURATION_MARKERS.some((marker) => normalized.includes(marker))) return null
+  if (new Set(trimmed).size < 8) return null
+
   return new TextEncoder().encode(trimmed)
+}
+
+/** Get the validated signing key, or fail when the server configuration is invalid. */
+export function requireJwtSecret(): Uint8Array {
+  const key = resolveStrictJwtSecret()
+  if (!key) throw new Error("Authentication service is unavailable")
+  return key
+}
+
+/** Buffer form for libraries that require a Node.js Buffer. */
+export function requireJwtSecretBuffer(): Buffer {
+  return Buffer.from(requireJwtSecret())
+}
+
+/** Return a generic response before a route performs any work with invalid configuration. */
+export function jwtConfigurationErrorResponse(): Response | null {
+  try {
+    requireJwtSecret()
+    return null
+  } catch {
+    return Response.json(
+      { error: "Authentication service is unavailable" },
+      { status: 500, headers: { "Cache-Control": "no-store" } }
+    )
+  }
 }
 
 /**

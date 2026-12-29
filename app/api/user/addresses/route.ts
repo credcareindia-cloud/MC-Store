@@ -2,15 +2,14 @@ import { NextResponse } from "next/server"
 import { sql } from "@/lib/database"
 import { cookies } from "next/headers"
 import { jwtVerify } from "jose"
-
-const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || "your-secret-key-change-in-production")
+import { jwtConfigurationErrorResponse, requireJwtSecret } from "@/lib/auth/privileged-session"
 
 async function getAuthenticatedUser() {
   try {
     const cookieStore = await cookies()
     const token = cookieStore.get("auth-token")?.value
     if (!token) return null
-    const { payload } = await jwtVerify(token, JWT_SECRET)
+    const { payload } = await jwtVerify(token, requireJwtSecret())
     return { userId: payload.userId as number, email: payload.email as string, isClerkUser: false }
   } catch {
     return null
@@ -38,6 +37,9 @@ async function ensureAddressesTable() {
 }
 
 export async function GET() {
+  const configError = jwtConfigurationErrorResponse()
+  if (configError) return configError
+
   try {
     const user = await getAuthenticatedUser()
     if (!user) {
@@ -60,6 +62,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const configError = jwtConfigurationErrorResponse()
+  if (configError) return configError
+
   try {
     const user = await getAuthenticatedUser()
     if (!user) {
@@ -113,6 +118,9 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const configError = jwtConfigurationErrorResponse()
+  if (configError) return configError
+
   try {
     const user = await getAuthenticatedUser()
     if (!user) {

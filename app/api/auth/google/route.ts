@@ -2,8 +2,7 @@ import { NextResponse } from "next/server"
 import { sql } from "@/lib/database"
 import { cookies } from "next/headers"
 import { SignJWT, decodeJwt } from "jose"
-
-const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || "your-secret-key-change-in-production")
+import { jwtConfigurationErrorResponse, requireJwtSecret } from "@/lib/auth/privileged-session"
 
 async function ensureAuthSchema() {
   await sql`
@@ -24,6 +23,9 @@ async function ensureAuthSchema() {
 }
 
 export async function POST(request: Request) {
+  const configError = jwtConfigurationErrorResponse()
+  if (configError) return configError
+
   try {
     await ensureAuthSchema()
 
@@ -99,7 +101,7 @@ export async function POST(request: Request) {
     })
       .setProtectedHeader({ alg: "HS256" })
       .setExpirationTime("7d")
-      .sign(JWT_SECRET)
+      .sign(requireJwtSecret())
 
     // 5. Store HTTP-only auth cookie
     const cookieStore = await cookies()
