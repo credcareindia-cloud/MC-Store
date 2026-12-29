@@ -1,5 +1,7 @@
 "use client"
 
+import { toPublicProduct, toPublicVariant } from "@/lib/serializers/public-product"
+
 import { useEffect, useState, useRef } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { useDispatch, useSelector } from "react-redux"
@@ -161,10 +163,14 @@ export default function ProductPage() {
           brand: product.brand,
           is_available: product.is_available,
           shop_category: product.shop_category,
-          features: product.features,
-          variants: product.variants,
+          features: toPublicProduct(product as unknown as Record<string, unknown>).features.filter((f): f is string => typeof f === "string"),
+          variants: (product.variants || []).map((variant) =>
+            toPublicVariant(variant as unknown as Record<string, unknown>)
+          ),
           condition_type: product.condition_type,
           selectedVariant: selectedVariant
+            ? toPublicVariant(selectedVariant as unknown as Record<string, unknown>)
+            : undefined
         }
         await dispatch(addToWishlistAPI(wishlistItem)).unwrap()
         toast.success('Added to wishlist')

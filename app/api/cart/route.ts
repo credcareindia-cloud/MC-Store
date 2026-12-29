@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { sql } from "@/lib/database"
+import { toPublicCartData } from "@/lib/serializers/public-product"
 import { jwtConfigurationErrorResponse, verifyJwtPayload } from "@/lib/auth/privileged-session"
 
 async function getAuthenticatedUser(request: NextRequest) {
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest) {
       WHERE user_id = ${user.id}
     `
 
-    const cart = cartResult.length > 0 ? cartResult[0].cart_data : []
+    const cart = toPublicCartData(cartResult.length > 0 ? cartResult[0].cart_data : [])
     
     return NextResponse.json({ cart, total: 0 }) 
   } catch (error) {
@@ -89,10 +90,10 @@ export async function POST(request: NextRequest) {
 
     await sql`
       INSERT INTO carts (user_id, cart_data, currency, updated_at)
-      VALUES (${user.id}, ${JSON.stringify(cart)}, ${selectedCurrency}, CURRENT_TIMESTAMP)
+      VALUES (${user.id}, ${JSON.stringify(toPublicCartData(cart))}, ${selectedCurrency}, CURRENT_TIMESTAMP)
       ON CONFLICT (user_id) 
       DO UPDATE SET 
-        cart_data = ${JSON.stringify(cart)},
+        cart_data = ${JSON.stringify(toPublicCartData(cart))},
         currency = ${selectedCurrency},
         updated_at = CURRENT_TIMESTAMP
     `
