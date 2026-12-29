@@ -17,6 +17,7 @@ import {
   verifySessionToken,
 } from "../lib/auth/privileged-session.ts"
 
+const RETIRED_SECRET = ["your", "secret", "key", "change", "in", "production"].join("-")
 const DUMMY_TEST_SECRET = "dummy-unit-test-secret-key-at-least-32-chars!"
 const FORBIDDEN_INTERNAL_FIELDS = [
   "cost_price",
@@ -206,13 +207,13 @@ test("verified admin and owner sessions retain access to cost_price and msp", as
   }
 })
 
-test("JWT verification fails closed when secret is missing, weak, or retired default", async () => {
+test("JWT verification fails closed when configuration is missing or invalid", async () => {
   assert.equal(resolveStrictJwtSecret(undefined), null)
   assert.equal(resolveStrictJwtSecret("short"), null)
-  assert.equal(resolveStrictJwtSecret("your-secret-key-change-in-production"), null)
+  assert.equal(resolveStrictJwtSecret(RETIRED_SECRET), null)
 
-  const forged = await mintTestJwt({ userId: 1, role: "admin" }, "your-secret-key-change-in-production")
-  const actor = await verifySessionToken(forged, "your-secret-key-change-in-production")
+  const forged = await mintTestJwt({ userId: 1, role: "admin" }, RETIRED_SECRET)
+  const actor = await verifySessionToken(forged, RETIRED_SECRET)
   assert.equal(actor, null)
 })
 

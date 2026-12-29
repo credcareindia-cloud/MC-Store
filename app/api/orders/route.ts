@@ -5,8 +5,7 @@ import { jwtVerify } from "jose"
 import nodemailer from 'nodemailer'
 import { SITE_CONTACT_EMAIL, SITE_PHONE_DISPLAY, SITE_PHONE_E164 } from '@/lib/site-contact'
 import { IS_COD_ENABLED } from '@/lib/payment-config'
-
-const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || "your-secret-key-change-in-production")
+import { jwtConfigurationErrorResponse, requireJwtSecret } from "@/lib/auth/privileged-session"
 
 // Email configuration
 const transporter = nodemailer.createTransport({
@@ -368,7 +367,7 @@ async function getUserFromToken() {
 
     if (!token) return null
 
-    const { payload } = await jwtVerify(token, JWT_SECRET)
+    const { payload } = await jwtVerify(token, requireJwtSecret())
     return { userId: payload.userId as number, email: payload.email as string, isClerkUser: false }
   } catch {
     return null
@@ -626,6 +625,9 @@ function getCurrencySpecificPrice(item: any, currency: string) {
 }
 
 export async function POST(request: Request) {
+  const configError = jwtConfigurationErrorResponse()
+  if (configError) return configError
+
   try {
     const orderData = await request.json()
     const user = await getAuthenticatedUser()
@@ -911,6 +913,9 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
+  const configError = jwtConfigurationErrorResponse()
+  if (configError) return configError
+
   try {
     const user = await getAuthenticatedUser()
 

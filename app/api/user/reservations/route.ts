@@ -2,10 +2,12 @@ import { NextResponse } from "next/server"
 import { sql } from "@/lib/database"
 import { cookies } from "next/headers"
 import { jwtVerify } from "jose"
-
-const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || "your-secret-key-change-in-production")
+import { jwtConfigurationErrorResponse, requireJwtSecret } from "@/lib/auth/privileged-session"
 
 export async function GET() {
+  const configError = jwtConfigurationErrorResponse()
+  if (configError) return configError
+
   try {
     const cookieStore = cookies()
     const token = cookieStore.get("auth-token")?.value
@@ -15,7 +17,7 @@ export async function GET() {
     }
 
     // Verify JWT
-    const { payload } = await jwtVerify(token, JWT_SECRET)
+    const { payload } = await jwtVerify(token, requireJwtSecret())
     const userId = payload.userId as number
 
     // Ensure table exists
