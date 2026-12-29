@@ -1,5 +1,6 @@
 
 import { NextResponse } from "next/server";
+import { isValidSignupEmail } from "@/lib/config/signup";
 import { sql } from "@/lib/database";
 import { cookies } from "next/headers";
 import { SignJWT } from "jose";
@@ -39,6 +40,10 @@ export async function POST(request: Request) {
 
     if (!normalizedEmail || !normalizedOtp) {
       return NextResponse.json({ error: "Email and OTP are required" }, { status: 400 });
+    }
+
+    if (!isValidSignupEmail(normalizedEmail)) {
+      return NextResponse.json({ error: "Invalid email address" }, { status: 400 });
     }
 
     const [otpRecord] = await sql`

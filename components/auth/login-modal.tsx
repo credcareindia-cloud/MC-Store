@@ -11,6 +11,7 @@ import { MessageSquare, CheckCircle, Eye, EyeOff, ArrowLeft } from "lucide-react
 import { SITE_WHATSAPP_E164_DIGITS } from "@/lib/site-contact"
 import MotoCartLogo from "@/components/ui/logo"
 import { THIRD_PARTY_SIGNIN_ENABLED } from "@/lib/config/third-party-signin"
+import { EMAIL_SIGNUP_MESSAGE, PHONE_SIGNUP_ENABLED, isValidSignupEmail } from "@/lib/config/signup"
 import toast from "react-hot-toast"
 
 function GoogleIcon({ className = "h-5 w-5" }: { className?: string }) {
@@ -257,6 +258,12 @@ export default function LoginModal({
     e.preventDefault()
     setLoading(true)
     setError("")
+
+    if (!PHONE_SIGNUP_ENABLED && !isValidSignupEmail(identifier.trim())) {
+      setError(EMAIL_SIGNUP_MESSAGE)
+      setLoading(false)
+      return
+    }
 
     if (password !== confirmPassword) {
       setError("Passwords do not match")
@@ -619,17 +626,24 @@ export default function LoginModal({
 
                   <div className="space-y-1.5">
                     <Label htmlFor="register-identifier" className="text-xs font-medium text-zinc-600">
-                      Email or phone
+                      {PHONE_SIGNUP_ENABLED ? "Email or phone" : "Email address"}
                     </Label>
                     <Input
                       id="register-identifier"
-                      type="text"
+                      type={PHONE_SIGNUP_ENABLED ? "text" : "email"}
+                      autoComplete="email"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
                       placeholder="you@email.com"
                       required
+                      aria-describedby={!PHONE_SIGNUP_ENABLED ? "register-email-hint" : undefined}
                       className={inputClassName}
                     />
+                    {!PHONE_SIGNUP_ENABLED && (
+                      <p id="register-email-hint" className="text-xs text-zinc-500">
+                        Sign up with your email address. We&apos;ll send you a code to verify it.
+                      </p>
+                    )}
                   </div>
 
                   <div className="space-y-1.5">
