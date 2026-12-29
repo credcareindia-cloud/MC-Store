@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { sql } from "@/lib/database"
 import { toPublicCartData } from "@/lib/serializers/public-product"
-import jwt from 'jsonwebtoken'
+import { jwtConfigurationErrorResponse, verifyJwtPayload } from "@/lib/auth/privileged-session"
 
 async function getAuthenticatedUser(request: NextRequest) {
   try {
@@ -10,7 +10,7 @@ async function getAuthenticatedUser(request: NextRequest) {
     
     if (authTokenMatch) {
       const token = authTokenMatch[1]
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key-change-in-production') as any
+      const decoded = await verifyJwtPayload(token) as any
       return { id: decoded.userId.toString(), source: 'manual' }
     }
   } catch (error) {
@@ -20,7 +20,10 @@ async function getAuthenticatedUser(request: NextRequest) {
   return null
 }
 
-export async function GET(request: NextRequest) {  
+export async function GET(request: NextRequest) {
+  const configError = jwtConfigurationErrorResponse()
+  if (configError) return configError
+
   try {
     const user = await getAuthenticatedUser(request)
     
@@ -60,7 +63,10 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {  
+export async function POST(request: NextRequest) {
+  const configError = jwtConfigurationErrorResponse()
+  if (configError) return configError
+
   try {
     const user = await getAuthenticatedUser(request)
     

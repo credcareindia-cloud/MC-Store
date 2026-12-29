@@ -4,8 +4,7 @@ import { cookies } from "next/headers";
 import { SignJWT } from "jose";
 import bcrypt from "bcryptjs";
 import { issueOtpForEmail } from "@/lib/otp";
-
-const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || "your-secret-key-change-in-production");
+import { jwtConfigurationErrorResponse, requireJwtSecret } from "@/lib/auth/privileged-session";
 
 async function ensureAuthSchema() {
   await sql`
@@ -30,6 +29,9 @@ async function ensureAuthSchema() {
 }
 
 export async function POST(request: Request) {
+  const configError = jwtConfigurationErrorResponse();
+  if (configError) return configError;
+
   try {
     await ensureAuthSchema();
 
@@ -128,7 +130,7 @@ export async function POST(request: Request) {
     })
       .setProtectedHeader({ alg: "HS256" })
       .setExpirationTime("7d")
-      .sign(JWT_SECRET);
+      .sign(requireJwtSecret());
 
     const cookieStore = await cookies();
     cookieStore.set("auth-token", token, {

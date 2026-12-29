@@ -1,17 +1,13 @@
 import { NextResponse } from "next/server"
 import { sql } from "@/lib/database"
 import { cookies } from "next/headers"
-import { jwtVerify } from "jose"
 import { ensureReturnTablesExist } from "@/lib/returns-schema"
 import {
   isOrderEligibleForReturn,
   isItemEligibleForReturn,
   ActiveReturnItem
 } from "@/lib/utils/return-eligibility"
-
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || "your-secret-key-change-in-production"
-)
+import { jwtConfigurationErrorResponse, verifyJwtPayload } from "@/lib/auth/privileged-session"
 
 async function getAuthenticatedUser() {
   try {
@@ -19,7 +15,7 @@ async function getAuthenticatedUser() {
     const token = cookieStore.get("auth-token")?.value
     if (!token) return null
 
-    const { payload } = await jwtVerify(token, JWT_SECRET)
+    const payload = await verifyJwtPayload(token)
     return {
       userId: payload.userId as number | string,
       email: (payload.email as string) || "",
@@ -34,6 +30,9 @@ async function getAuthenticatedUser() {
  * Create a new customer return request for eligible items of a delivered order.
  */
 export async function POST(request: Request) {
+  const configError = jwtConfigurationErrorResponse()
+  if (configError) return configError
+
   try {
     const user = await getAuthenticatedUser()
     if (!user) {
@@ -282,6 +281,9 @@ export async function POST(request: Request) {
  * Retrieve return requests for the logged-in customer.
  */
 export async function GET(request: Request) {
+  const configError = jwtConfigurationErrorResponse()
+  if (configError) return configError
+
   try {
     const user = await getAuthenticatedUser()
     if (!user) {
