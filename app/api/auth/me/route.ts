@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server"
 import { sql } from "@/lib/database"
 import { cookies } from "next/headers"
-import { jwtVerify } from "jose"
-import { jwtConfigurationErrorResponse, requireJwtSecret } from "@/lib/auth/privileged-session"
+import { jwtConfigurationErrorResponse, verifyJwtPayload } from "@/lib/auth/privileged-session"
 
 export async function GET() {
   const configError = jwtConfigurationErrorResponse()
@@ -17,7 +16,7 @@ export async function GET() {
     }
 
     // Verify JWT
-    const { payload } = await jwtVerify(token, requireJwtSecret())
+    const payload = await verifyJwtPayload(token)
     const userId = payload.userId as number
 
     // Get user from database - using email_verified instead of is_verified

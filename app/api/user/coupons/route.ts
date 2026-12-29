@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/database";
 import { cookies } from "next/headers";
-import { jwtVerify } from "jose";
-import { jwtConfigurationErrorResponse, requireJwtSecret } from "@/lib/auth/privileged-session";
+import { jwtConfigurationErrorResponse, verifyJwtPayload } from "@/lib/auth/privileged-session";
 
 async function getUserFromJWT() {
   const cookieStore = await cookies();
@@ -11,7 +10,7 @@ async function getUserFromJWT() {
   if (!token) return null;
 
   try {
-    const { payload } = await jwtVerify(token, requireJwtSecret());
+    const payload = await verifyJwtPayload(token);
     return {
       id: payload.userId,
       email: payload.email,

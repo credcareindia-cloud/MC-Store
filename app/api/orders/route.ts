@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server"
 import { sql } from "@/lib/database"
 import { cookies } from "next/headers"
-import { jwtVerify } from "jose"
 import nodemailer from 'nodemailer'
 import { SITE_CONTACT_EMAIL, SITE_PHONE_DISPLAY, SITE_PHONE_E164 } from '@/lib/site-contact'
 import { IS_COD_ENABLED } from '@/lib/payment-config'
-import { jwtConfigurationErrorResponse, requireJwtSecret } from "@/lib/auth/privileged-session"
+import { jwtConfigurationErrorResponse, verifyJwtPayload } from "@/lib/auth/privileged-session"
 
 // Email configuration
 const transporter = nodemailer.createTransport({
@@ -367,7 +366,7 @@ async function getUserFromToken() {
 
     if (!token) return null
 
-    const { payload } = await jwtVerify(token, requireJwtSecret())
+    const payload = await verifyJwtPayload(token)
     return { userId: payload.userId as number, email: payload.email as string, isClerkUser: false }
   } catch {
     return null

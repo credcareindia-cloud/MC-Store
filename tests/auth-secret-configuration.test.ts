@@ -6,14 +6,13 @@ import vm from "node:vm"
 import { createRequire } from "node:module"
 import { randomBytes } from "node:crypto"
 import ts from "typescript"
-import { SignJWT, jwtVerify } from "jose"
+import { SignJWT, decodeJwt, decodeProtectedHeader, jwtVerify } from "jose"
 import * as publicProduct from "../lib/serializers/public-product.ts"
-import jwt from "jsonwebtoken"
 import {
   jwtConfigurationErrorResponse,
   requireJwtSecret,
-  requireJwtSecretBuffer,
   resolveStrictJwtSecret,
+  verifyJwtPayload,
   verifySessionToken,
 } from "../lib/auth/privileged-session.ts"
 
@@ -89,7 +88,7 @@ function loadRoute(file: string): any {
     "@/lib/auth/privileged-session": {
       jwtConfigurationErrorResponse,
       requireJwtSecret,
-      requireJwtSecretBuffer,
+      verifyJwtPayload,
     },
     "next/headers": {
       cookies: async () => ({
@@ -109,7 +108,7 @@ function loadRoute(file: string): any {
       if (name === "bcryptjs" || name === "nodemailer") return { __esModule: true, default: value, ...value }
       return value
     }
-    if (["jose", "jsonwebtoken", "crypto", "node:crypto"].includes(name)) return nodeRequire(name)
+    if (["jose", "crypto", "node:crypto"].includes(name)) return nodeRequire(name)
     if (name.startsWith("@/") || name.startsWith(".")) {
       // Unrelated dependencies must not perform I/O during isolated route tests.
       return new Proxy({}, { get: () => () => { throw new Error("Unexpected dependency call: " + name) } })
@@ -152,7 +151,7 @@ function listFiles(dir = ""): string[] {
 }
 
 const authRoutes = listFiles("app/api").filter(
-  (file) => /\/route\.ts$/.test(file) && fs.readFileSync(path.join(root, file), "utf8").includes("requireJwtSecret")
+  (file) => /\/route\.ts$/.test(file) && fs.readFileSync(path.join(root, file), "utf8").includes("jwtConfigurationErrorResponse")
 )
 
 function request(method: string) {
@@ -213,7 +212,7 @@ test("valid auth configuration supports signing and verification", async () => {
   const { payload } = await jwtVerify(token, key)
   assert.equal(payload.userId, 1)
   assert.deepEqual(await verifySessionToken(token), { userId: 1, role: "admin" })
-  assert.equal((jwt.verify(token, requireJwtSecretBuffer()) as jwt.JwtPayload).userId, 1)
+  assert.equal((await verifyJwtPayload(token)).userId, 1)
   await assert.rejects(() => jwtVerify(token, new TextEncoder().encode(randomBytes(32).toString("hex"))))
 
   setSecret(undefined)
@@ -273,6 +272,59 @@ test("login and session routes work with valid configuration", async () => {
   assert.equal((await cart.GET(request("GET"))).status, 401)
 })
 
+const tokenCases: {
+  name: string
+  alg: string
+  expiration: "valid" | "missing" | "expired"
+  status: number
+}[] = [
+  { name: "HS384-signed token", alg: "HS384", expiration: "valid", status: 401 },
+  { name: "token without expiration", alg: "HS256", expiration: "missing", status: 401 },
+  { name: "expired token", alg: "HS256", expiration: "expired", status: 401 },
+  { name: "valid HS256 token with expiration", alg: "HS256", expiration: "valid", status: 200 },
+]
+
+for (const c of tokenCases) {
+  test("session and cart routes handle " + c.name, async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const builder = new SignJWT({ userId: 1, role: "admin", email: "user@example.com" })
+      .setProtectedHeader({ alg: c.alg })
+    if (c.expiration === "valid") builder.setExpirationTime(now + 3600)
+    if (c.expiration === "expired") builder.setExpirationTime(now - 3600)
+    requestToken = await builder.sign(requireJwtSecret())
+
+    for (const file of ["app/api/auth/me/route.ts", "app/api/cart/route.ts"]) {
+      dbCalls = 0
+      const response: Response = await loadRoute(file).GET(request("GET"))
+      assert.equal(response.status, c.status, file + ": " + c.name)
+      if (c.status === 401) assert.equal(dbCalls, 0, file + " must not access data for an invalid token")
+      else assert.ok(dbCalls > 0, file)
+    }
+
+    const actor = await verifySessionToken(requestToken)
+    if (c.status === 200) assert.deepEqual(actor, { userId: 1, role: "admin" })
+    else assert.equal(actor, null)
+  })
+}
+
+test("login issues an HS256 token valid for seven days", async () => {
+  const beforeLogin = Math.floor(Date.now() / 1000)
+  const response: Response = await loadRoute("app/api/auth/login/route.ts").POST(request("POST"))
+  assert.equal(response.status, 200)
+  const token = cookieWrites[0].value
+  assert.equal(decodeProtectedHeader(token).alg, "HS256")
+  const payload = decodeJwt(token)
+  assert.equal(typeof payload.exp, "number")
+  const duration = 7 * 24 * 60 * 60
+  assert.ok(payload.exp! >= beforeLogin + duration)
+  assert.ok(payload.exp! <= Math.floor(Date.now() / 1000) + duration)
+
+  for (const name of ["login", "register", "verify-otp"]) {
+    const source = fs.readFileSync(path.join(root, "app/api/auth", name, "route.ts"), "utf8")
+    assert.match(source, /\.setProtectedHeader\(\{ alg: "HS256" \}\)\s*\.setExpirationTime\("7d"\)\s*\.sign\(requireJwtSecret\(\)\)/, name)
+  }
+})
+
 test("source contains no retired default auth values or alternative secret configuration", () => {
   const prefix = ["your", "secret", "key"].join("-")
   const expected = "lib/auth/privileged-session.ts"
@@ -291,10 +343,8 @@ test("source contains no retired default auth values or alternative secret confi
     function visit(node: ts.Node) {
       if (ts.isCallExpression(node)) {
         const callee = node.expression.getText(sf)
-        if (callee === "jwtVerify") {
-          assert.equal(node.arguments[1]?.getText(sf), "requireJwtSecret()", file)
-        } else if (callee === "jwt.verify") {
-          assert.equal(node.arguments[1]?.getText(sf), "requireJwtSecretBuffer()", file)
+        if (callee === "jwtVerify" || /\.verify$/.test(callee) && callee.startsWith("jwt")) {
+          assert.fail(file + " must use the shared session verification helper")
         } else if (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "sign" && source.includes("SignJWT")) {
           assert.equal(node.arguments[0]?.getText(sf), "requireJwtSecret()", file)
         }

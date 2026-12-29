@@ -1,4 +1,4 @@
-import { jwtVerify } from "jose"
+import { jwtVerify, type JWTPayload } from "jose"
 
 export type SessionRole = "admin" | "owner" | "staff" | "customer" | "user" | string
 
@@ -65,9 +65,14 @@ export function requireJwtSecret(): Uint8Array {
   return key
 }
 
-/** Buffer form for libraries that require a Node.js Buffer. */
-export function requireJwtSecretBuffer(): Buffer {
-  return Buffer.from(requireJwtSecret())
+async function verifyJwtWithOptions(token: string, key: Uint8Array): Promise<JWTPayload> {
+  const { payload } = await jwtVerify(token, key, { algorithms: ["HS256"], requiredClaims: ["exp"] })
+  return payload
+}
+
+/** Verify an HS256 session token with a required expiration and return its payload. */
+export async function verifyJwtPayload(token: string): Promise<JWTPayload> {
+  return verifyJwtWithOptions(token, requireJwtSecret())
 }
 
 /** Return a generic response before a route performs any work with invalid configuration. */
@@ -105,7 +110,7 @@ export async function verifySessionToken(
   if (!secretKey) return null
 
   try {
-    const { payload } = await jwtVerify(token, secretKey)
+    const payload = await verifyJwtWithOptions(token, secretKey)
     const userId = typeof payload.userId === "number" ? payload.userId : Number(payload.userId)
     if (!Number.isInteger(userId) || userId <= 0) return null
     const role = typeof payload.role === "string" ? payload.role.trim().toLowerCase() : "customer"

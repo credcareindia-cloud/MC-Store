@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { sql } from "@/lib/database"
-import jwt from 'jsonwebtoken'
-import { jwtConfigurationErrorResponse, requireJwtSecretBuffer } from "@/lib/auth/privileged-session"
+import { jwtConfigurationErrorResponse, verifyJwtPayload } from "@/lib/auth/privileged-session"
 
 async function getAuthenticatedUser(request: NextRequest) {
   try {
@@ -10,7 +9,7 @@ async function getAuthenticatedUser(request: NextRequest) {
     
     if (authTokenMatch) {
       const token = authTokenMatch[1]
-      const decoded = jwt.verify(token, requireJwtSecretBuffer()) as any
+      const decoded = await verifyJwtPayload(token) as any
       return { id: decoded.userId.toString(), source: 'manual' }
     }
   } catch (error) {
