@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server"
 import Razorpay from "razorpay"
 import { query } from "@/lib/db"
+import { cookies } from "next/headers"
+import { jwtVerify } from "jose"
+import {
+  calculateCheckoutTotals,
+  findPriceMismatch,
+  CheckoutPricingError,
+  PRICE_CHANGED_MESSAGE,
+  toMinorUnits,
+} from "@/lib/pricing/checkout-total"
 
 // Helper function to get active Razorpay account credentials
 async function getActiveRazorpayCredentials() {
@@ -40,17 +49,25 @@ async function getActiveRazorpayCredentials() {
   return { keyId, keySecret, accountNumber: activeAccount }
 }
 
+async function getSessionUser() {
+  try {
+    const cookieStore = await cookies()
+    const token = cookieStore.get("auth-token")?.value
+    if (!token) return null
+    const secret = process.env.JWT_SECRET
+    if (!secret) return null
+    const { payload } = await jwtVerify(token, new TextEncoder().encode(secret))
+    if (payload.userId === undefined || payload.userId === null) return null
+    return { userId: payload.userId as number | string, email: (payload.email as string) ?? null }
+  } catch {
+    return null
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
-    const { amount, currency, receipt } = await request.json()
-
-    // Enhanced validation
-    if (!amount || amount <= 0) {
-      return NextResponse.json(
-        { error: "Invalid amount" },
-        { status: 400 }
-      )
-    }
+    const body = await request.json()
+    const { currency, receipt } = body
 
     if (!currency || !['INR', 'AED'].includes(currency)) {
       return NextResponse.json(
@@ -62,6 +79,34 @@ export async function POST(request: NextRequest) {
     if (!receipt || typeof receipt !== 'string' || receipt.length < 5) {
       return NextResponse.json(
         { error: "Invalid receipt ID" },
+        { status: 400 }
+      )
+    }
+
+    // The store order does not exist yet at this point, so the payable amount is
+    // calculated on the server from the cart lines, coupon and delivery details.
+    // Any amount in the request body is not used.
+    const user = await getSessionUser()
+    let totals
+    try {
+      totals = await calculateCheckoutTotals({ ...body, currency }, user)
+    } catch (pricingError) {
+      if (pricingError instanceof CheckoutPricingError) {
+        return NextResponse.json({ error: pricingError.message }, { status: pricingError.status })
+      }
+      throw pricingError
+    }
+
+    const mismatch = findPriceMismatch(body, totals)
+    if (mismatch) {
+      // A stale cart total is reported so the customer can refresh before paying.
+      return NextResponse.json({ error: PRICE_CHANGED_MESSAGE }, { status: 409 })
+    }
+
+    const amount = totals.total
+    if (!amount || amount <= 0) {
+      return NextResponse.json(
+        { error: "Invalid amount" },
         { status: 400 }
       )
     }
@@ -85,7 +130,7 @@ export async function POST(request: NextRequest) {
     })
 
     const order = await razorpay.orders.create({
-      amount: Math.round(amount * 100),
+      amount: toMinorUnits(amount),
       currency: currency,
       receipt: receipt,
       notes: {
