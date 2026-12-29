@@ -96,6 +96,12 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
     txContext.getStore()?.added.ledger.push(ledgerRow)
     return [{ order_id: params[0] }]
   }
+  if (/^SELECT id FROM offer_usage/i.test(t) && /LOWER\(user_email\)/i.test(t)) {
+    return db.offerUsage
+      .filter((u) => Number(u.offer_id) === Number(params[0]) && u.user_email != null && String(u.user_email).toLowerCase() === String(params[1]))
+      .slice(0, 1)
+      .map((u) => ({ id: u.id }))
+  }
   if (/^SELECT id FROM offer_usage/i.test(t)) {
     return db.offerUsage
       .filter((u) => Number(u.offer_id) === Number(params[0]) && (String(u.user_id) === String(params[1]) || (params[2] != null && u.user_email === params[2])))

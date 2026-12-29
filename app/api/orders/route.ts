@@ -917,12 +917,13 @@ export async function POST(request: Request) {
 
     }
 
-    // Record coupon / offer usage once, for the session user, in the same transaction.
+    // Record coupon / offer usage once, for the session user or guest, in the same transaction.
     await recordCouponUsage(
       q,
       Number(order.id),
       priced.coupon,
-      user ? { userId: user.userId, email: user.email } : null
+      user ? { userId: user.userId, email: user.email } : null,
+      user ? null : { email: orderData.customerEmail, phone: orderData.customerPhone }
     )
     return order
     })

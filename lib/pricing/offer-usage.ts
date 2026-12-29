@@ -1,6 +1,6 @@
 import { sql } from "@/lib/database"
 import { withTransaction } from "@/lib/db"
-import type { AppliedCoupon, SessionUser } from "@/lib/pricing/checkout-total"
+import { normalizeGuestEmail, normalizeGuestPhone, type AppliedCoupon, type GuestContact, type SessionUser } from "@/lib/pricing/checkout-total"
 
 /**
  * Records coupon / offer usage on the server when an order is created.
@@ -54,14 +54,50 @@ export async function recordCouponUsage(
   q: QueryFn,
   orderId: number,
   coupon: AppliedCoupon | null,
-  user: SessionUser | null
+  user: SessionUser | null,
+  guest?: GuestContact | null
 ): Promise<void> {
-  if (!coupon || !user) return
+  if (!coupon) return
+  // Welcome coupons are only available to signed-in customers.
+  if (!user && coupon.kind !== "offer") return
 
   const useLedger = await ledgerAvailable(q)
 
   if (coupon.kind === "offer" && coupon.offerId !== null) {
     if (useLedger && !(await claimLedgerRow(q, orderId, "offer", coupon.offerId))) return
+
+    if (!user) {
+      const guestEmail = normalizeGuestEmail(guest?.email)
+      const guestPhone = guestEmail ? null : normalizeGuestPhone(guest?.phone)
+      let guestRows: any[] = []
+      if (guestEmail) {
+        guestRows = await q(`SELECT id FROM offer_usage
+          WHERE offer_id = $1 AND LOWER(user_email) = $2
+          ORDER BY id LIMIT 1 FOR UPDATE`,
+          [coupon.offerId, guestEmail]
+        )
+      } else if (guestPhone) {
+        guestRows = await q(`SELECT id FROM offer_usage
+          WHERE offer_id = $1 AND user_id = $2 AND user_email IS NULL
+          ORDER BY id LIMIT 1 FOR UPDATE`,
+          [coupon.offerId, guestPhone]
+        )
+      }
+      if (guestRows.length > 0) {
+        await q(
+          `UPDATE offer_usage SET usage_count = COALESCE(usage_count, 0) + 1, order_id = $2 WHERE id = $1`,
+          [guestRows[0].id, String(orderId)]
+        )
+      } else {
+        // Without contact details, store an anonymous row that counts only toward the total.
+        await q(
+          `INSERT INTO offer_usage (offer_id, user_id, user_email, order_id, usage_count, created_at)
+         VALUES ($1, $2, $3, $4, 1, NOW())`,
+          [coupon.offerId, guestPhone, guestEmail, String(orderId)]
+        )
+      }
+      return
+    }
 
     const uid = String(user.userId)
     const email = user.email ?? null
@@ -87,7 +123,7 @@ export async function recordCouponUsage(
     return
   }
 
-  if (coupon.kind === "welcome" && coupon.welcomeCouponId != null) {
+  if (user && coupon.kind === "welcome" && coupon.welcomeCouponId != null) {
     const internalUserId = await resolveInternalUserId(q, user)
     if (internalUserId === null) return
     if (useLedger && !(await claimLedgerRow(q, orderId, "welcome", coupon.welcomeCouponId))) return
