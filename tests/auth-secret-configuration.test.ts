@@ -7,6 +7,7 @@ import { createRequire } from "node:module"
 import { randomBytes } from "node:crypto"
 import ts from "typescript"
 import { SignJWT, jwtVerify } from "jose"
+import * as publicProduct from "../lib/serializers/public-product.ts"
 import jwt from "jsonwebtoken"
 import {
   jwtConfigurationErrorResponse,
@@ -100,6 +101,7 @@ function loadRoute(file: string): any {
     "bcryptjs": { compare: async () => true },
     "nodemailer": { createTransport: () => ({ sendMail: async () => { throw new Error("Mail disabled in tests") } }) },
     "@/lib/returns-schema": { ensureReturnTablesExist: async () => {} },
+    "@/lib/serializers/public-product": publicProduct,
   }
   const localRequire = (name: string) => {
     if (name in mocks) {
