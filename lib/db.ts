@@ -18,9 +18,11 @@ let _pool: Pool | null = null
 function getPool(): Pool {
   if (_pool) return _pool
 
-  const connectionString =
-    process.env.DATABASE_URL ??
-    "postgresql://postgres:admin123@localhost:5432/ecommerce_db"
+  const connectionString = process.env.DATABASE_URL
+
+  if (!connectionString || !connectionString.trim()) {
+    throw new Error("DATABASE_URL is not set. Set DATABASE_URL to connect to the database.")
+  }
 
   const dbName = connectionString.split("/").pop()?.split("?")[0] || "ecommerce_db"
   console.log(`\n🔌 [Database] Connection Pool Initialized for local ERP: "${dbName}"`)

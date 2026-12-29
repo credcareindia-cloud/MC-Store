@@ -1,6 +1,19 @@
 import { NextResponse } from "next/server"
 import { sql } from "@/lib/database"
 
+// Settings displayed by the public storefront.
+const PUBLIC_SETTINGS_KEYS = [
+  "restaurant_name",
+  "restaurant_logo",
+  "currency_symbol",
+  "phone",
+  "email",
+  "social_facebook",
+  "social_instagram",
+] as const
+
+export const dynamic = "force-dynamic"
+
 /**
  * Public settings endpoint
  *
@@ -55,22 +68,23 @@ export async function GET() {
     /* ────────────────────────────────────────────────────────────
        3. Fetch & return as a key-value object
     ────────────────────────────────────────────────────────────*/
-    const rows = await sql`SELECT key, value FROM settings;`
+    const rows = await sql`SELECT key, value FROM settings WHERE key = ANY(${[...PUBLIC_SETTINGS_KEYS]}::text[]);`
 
-    const settings = rows.reduce(
-      (acc, cur) => {
-        acc[cur.key] = cur.value
-        return acc
-      },
-      {} as Record<string, string>,
-    )
+    const settings: Record<string, string> = {}
+    for (const cur of rows) {
+      if ((PUBLIC_SETTINGS_KEYS as readonly string[]).includes(cur.key)) {
+        settings[cur.key] = cur.value
+      }
+    }
 
-    return NextResponse.json(settings)
+    return NextResponse.json(settings, {
+      headers: { "Cache-Control": "public, max-age=0, s-maxage=60" },
+    })
   } catch (error) {
     console.error("Error fetching settings:", error)
     return NextResponse.json(
       { error: "Failed to fetch settings", details: error instanceof Error ? error.message : String(error) },
-      { status: 500 },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
     )
   }
 }
