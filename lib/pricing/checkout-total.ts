@@ -285,9 +285,19 @@ async function countUserOrders(user: SessionUser): Promise<number> {
   return Number(rows[0]?.order_count ?? 0)
 }
 
+/** Primary key of the users row named by a verified session, or null when it is not a valid id. */
+export function sessionUserPrimaryKey(user: SessionUser): number | null {
+  const raw = String(user.userId ?? "")
+  if (!/^[1-9][0-9]*$/.test(raw)) return null
+  const id = Number(raw)
+  return Number.isSafeInteger(id) && id <= 2147483647 ? id : null
+}
+
 async function resolveInternalUserId(user: SessionUser): Promise<number | null> {
+  const id = sessionUserPrimaryKey(user)
+  if (id === null) return null
   const rows = await sql`
-    SELECT id FROM users WHERE id::text = ${String(user.userId)} OR clerk_id = ${String(user.userId)} OR email = ${user.email ?? ""} LIMIT 1
+    SELECT id FROM users WHERE id = ${id} LIMIT 1
   `
   return rows.length > 0 ? Number(rows[0].id) : null
 }

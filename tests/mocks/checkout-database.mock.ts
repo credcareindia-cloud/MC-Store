@@ -165,6 +165,9 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
   if (/FROM welcome_coupons/i.test(t)) {
     return db.welcomeCoupons.filter((c) => String(c.code).toUpperCase() === String(params[0]).toUpperCase() && c.is_active)
   }
+  if (/FROM users WHERE id = \$/i.test(t)) {
+    return db.users.filter((u) => Number(u.id) === Number(params[0])).slice(0, 1)
+  }
   if (/FROM users WHERE/i.test(t)) {
     return db.users.filter((u) => params.some((p) => String(p) === String(u.id) || String(p) === String(u.email) || String(p) === String(u.clerk_id))).slice(0, 1)
   }
