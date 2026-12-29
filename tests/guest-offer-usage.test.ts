@@ -219,3 +219,67 @@ test("guest orders do not record welcome coupon usage", async () => {
   assert.equal(dbMock.db.offerUsage.length, 0)
   assert.equal(dbMock.db.ledger.length, 0)
 })
+
+test("guest email inherits coupon usage from the matching account", async () => {
+  dbMock.db.users[0].email = " Shopper@EXAMPLE.com "
+  dbMock.db.offers[0].usage_limit_per_user = 1
+  await loginAs(7, "shopper@example.com")
+  assert.equal((await postOrder(capturedBody())).status, 200)
+  headersMock.setAuthToken(undefined)
+
+  const contact = { customerEmail: "  SHOPPER@example.com ", customerPhone: "9888888888" }
+  const preview = await post(validateRoute, "https://example.com/api/offers/validate", {
+    offerCode: "SPIN10AB12", orderTotal: 1800, shopId: "A", currency: "INR", ...contact,
+  })
+  assert.equal(preview.status, 400, JSON.stringify(preview.json))
+  assert.equal((await postOrder(capturedBody(contact))).status, 400)
+
+  const usage = await import("../lib/pricing/offer-usage.ts")
+  await assert.rejects(
+    usage.writeOrderWithUsage((tq: any) => usage.recordCouponUsage(
+      tq, 999, coupon, null, { email: contact.customerEmail }, { method: "upi", status: "paid" }
+    )),
+    (err: any) => err.status === 409
+  )
+  assert.equal(dbMock.db.orders.length, 1)
+  assert.equal(usageCountFor("7"), 1)
+  assert.equal((await postOrder(capturedBody({ customerEmail: "other@example.com" }))).status, 200)
+})
+
+test("signed-in account inherits guest coupon usage for its own email", async () => {
+  dbMock.db.offers[0].usage_limit_per_user = 1
+  assert.equal((await postOrder(capturedBody({ customerEmail: " SHOPPER@example.com " }))).status, 200)
+
+  await loginAs(7, "shopper@example.com")
+  const contact = { customerEmail: "different-contact@example.com", customerPhone: "9888888888" }
+  const preview = await post(validateRoute, "https://example.com/api/offers/validate", {
+    offerCode: "SPIN10AB12", orderTotal: 1800, shopId: "A", currency: "INR", ...contact,
+  })
+  assert.equal(preview.status, 400, JSON.stringify(preview.json))
+  assert.equal((await postOrder(capturedBody(contact))).status, 400)
+
+  const usage = await import("../lib/pricing/offer-usage.ts")
+  await assert.rejects(
+    usage.writeOrderWithUsage((tq: any) => usage.recordCouponUsage(
+      tq, 999, coupon, { userId: 7 }, null, { method: "upi", status: "paid" }
+    )),
+    (err: any) => err.status === 409
+  )
+  await loginAs(8, "other@example.com")
+  assert.equal((await postOrder(capturedBody())).status, 200)
+  assert.equal(dbMock.db.orders.length, 2)
+})
+
+test("guest and account usage are summed once across both identities", async () => {
+  dbMock.db.offers[0].usage_limit_per_user = 2
+  dbMock.db.offerUsage.push(
+    { id: 1, offer_id: 11, user_id: "7", user_email: "shopper@example.com", order_id: "100", usage_count: 1 },
+    { id: 2, offer_id: 11, user_id: null, user_email: " SHOPPER@example.com ", order_id: "101", usage_count: 1 },
+    { id: 3, offer_id: 11, user_id: "8", user_email: "shopper@example.com", order_id: "102", usage_count: 1 },
+  )
+  const pricing = await import("../lib/pricing/checkout-total.ts")
+  const guest = await pricing.resolveCouponIdentity(q, null, { email: "shopper@example.com" })
+  const account = await pricing.resolveCouponIdentity(q, { userId: 7 })
+  assert.equal(await pricing.countCouponUsage(q, 11, guest), 2)
+  assert.equal(await pricing.countCouponUsage(q, 11, account), 2)
+})

@@ -332,12 +332,19 @@ export async function resolveCouponIdentity(
   return { key: normalizeGuestPhone(guest?.phone), email: null, internalUserId: null }
 }
 
+// Count usage across a guest email and the account(s) with that normalized email.
+// Each usage row is counted once. Writes continue to use the caller's own identity.
+export const COUPON_SHARED_USAGE_SQL =
+  "($2::text IS NOT NULL AND (" + COUPON_IDENTITY_SQL + " = $2 OR ($3::text IS NOT NULL AND (" +
+  COUPON_IDENTITY_SQL + " = $3 OR EXISTS (SELECT 1 FROM users linked_user WHERE linked_user.id::text = offer_usage.user_id::text" +
+  " AND LOWER(BTRIM(linked_user.email)) = $3)))))"
+
 export async function countCouponUsage(q: CouponQuery, offerId: unknown, identity: CouponIdentity): Promise<number> {
   if (identity.key === null) return 0
   const rows = await q(
     "SELECT COALESCE(SUM(usage_count), 0) AS usage_count FROM offer_usage WHERE offer_id = $1 AND " +
-      COUPON_IDENTITY_SQL + " = $2",
-    [offerId, identity.key]
+      COUPON_SHARED_USAGE_SQL,
+    [offerId, identity.key, identity.email]
   )
   return parseInt(String(rows[0]?.usage_count ?? "0"))
 }

@@ -113,7 +113,17 @@ async function runText(text: string, params: unknown[]): Promise<Row[]> {
     const identity = (u: Row) => u.user_id != null
       ? String(u.user_id)
       : (u.user_email != null ? String(u.user_email).trim().toLowerCase() : null)
-    const own = params[1] == null ? [] : rows.filter((u) => identity(u) === String(params[1]))
+    const shared = t.includes("FROM users linked_user")
+    const own = params[1] == null ? [] : rows.filter((u) => {
+      const id = identity(u)
+      if (id === String(params[1])) return true
+      if (!shared || params[2] == null) return false
+      if (id === String(params[2])) return true
+      return db.users.some((user) =>
+        u.user_id != null && String(user.id) === String(u.user_id) &&
+        user.email != null && String(user.email).trim().toLowerCase() === String(params[2])
+      )
+    })
     const sum = (list: Row[]) => list.reduce((n, u) => n + Number(u.usage_count ?? 0), 0)
     await new Promise((resolve) => setTimeout(resolve, 0))
     if (/AS total_usage/i.test(t)) return [{ total_usage: sum(rows), user_usage: sum(own) }]

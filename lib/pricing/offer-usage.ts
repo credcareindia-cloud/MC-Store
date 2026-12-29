@@ -3,6 +3,7 @@ import { withTransaction } from "@/lib/db"
 import { IS_COD_ENABLED } from "@/lib/payment-config"
 import {
   COUPON_IDENTITY_SQL,
+  COUPON_SHARED_USAGE_SQL,
   resolveCouponIdentity,
   type AppliedCoupon,
   type GuestContact,
@@ -108,10 +109,10 @@ export async function recordCouponUsage(
     const counts = await q(
       `SELECT
          COALESCE(SUM(usage_count), 0) AS total_usage,
-         COALESCE(SUM(usage_count) FILTER (WHERE $2::text IS NOT NULL AND ` + COUPON_IDENTITY_SQL + ` = $2), 0) AS user_usage
+         COALESCE(SUM(usage_count) FILTER (WHERE ` + COUPON_SHARED_USAGE_SQL + `), 0) AS user_usage
        FROM offer_usage
        WHERE offer_id = $1`,
-      [coupon.offerId, identity.key]
+      [coupon.offerId, identity.key, identity.email]
     )
     const perUser = limitValue(offers[0].usage_limit_per_user)
     const total = limitValue(offers[0].total_usage_limit)
