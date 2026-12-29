@@ -13,6 +13,11 @@
 -- index is left INVALID and must be dropped before retrying:
 --   DROP INDEX CONCURRENTLY IF EXISTS orders_razorpay_payment_id_uidx;
 --
+-- After creating the index, check that it is valid:
+--   SELECT indisvalid FROM pg_index WHERE indexrelid = 'orders_razorpay_payment_id_uidx'::regclass;
+-- If the result is false, run the DROP INDEX statement above, then re-run this
+-- file and check again. See docs/runbooks/021-orders-razorpay-payment-unique.md.
+--
 -- The application maps a unique violation (SQLSTATE 23505) on this index to
 -- HTTP 409, so two concurrent requests carrying the same payment id cannot both
 -- create a paid order once the index exists.

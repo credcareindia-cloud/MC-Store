@@ -150,7 +150,7 @@ async function sendOrderConfirmationEmail(orderData: any, orderId: number, order
     }
 
     await transporter.sendMail(mailOptions)
-    console.log('Order confirmation email sent successfully to:', customerEmail)
+    console.log('Order confirmation email sent successfully for order:', orderId)
   } catch (error) {
     console.error('Error sending order confirmation email:', error)
     // Don't throw error to avoid breaking order processing
@@ -780,10 +780,11 @@ export async function POST(request: Request) {
     // Determine payment status
     // For online payments, confirm with Razorpay that the payment belongs to the
     // referenced Razorpay order and that the paid amount equals the server total.
+    // Only a verified online payment records a Razorpay payment id.
     const verifiedPaymentId: string | null =
       orderData.paymentMethod === 'upi'
         ? String(orderData.razorpayPaymentId || orderData.paymentId || "")
-        : (orderData.razorpayPaymentId || null)
+        : null
 
     if (orderData.paymentMethod === 'upi') {
       const paymentCheck = await verifyRazorpayPaymentForOrder({
@@ -798,7 +799,7 @@ export async function POST(request: Request) {
       }
       const reused = await sql`
         SELECT id FROM orders
-        WHERE razorpay_payment_id = ${verifiedPaymentId} OR payment_id = ${verifiedPaymentId}
+        WHERE razorpay_payment_id = ${verifiedPaymentId} OR (payment_method = 'upi' AND payment_id = ${verifiedPaymentId})
         LIMIT 1
       `
       if (reused.length > 0) {
@@ -856,7 +857,7 @@ export async function POST(request: Request) {
         ${orderData.customerPhone},
         ${orderData.orderType || "delivery"},
         ${orderData.paymentMethod || "cod"},
-        ${orderData.paymentId || null},
+        ${orderData.paymentMethod === 'upi' ? verifiedPaymentId : (orderData.paymentId || null)},
         ${paymentStatus},
         ${orderData.razorpayOrderId || null},
         ${verifiedPaymentId},
